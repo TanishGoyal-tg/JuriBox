@@ -395,6 +395,16 @@ public class SimulatorTest {
             resCm.deleteCourtroom("CR09");
             assert resCm.getAllJudges().size() == 3 : "Unassigned judge J09 should be deleted";
             assert resCm.getAllCourtrooms().size() == 3 : "Unassigned courtroom CR09 should be deleted";
+
+            int[] menuCounts = resCm.getMenuCounts();
+            assert menuCounts.length == 5 && menuCounts[0] == 6 && menuCounts[1] == 0
+                    && menuCounts[2] == 6 && menuCounts[3] == 3 && menuCounts[4] == 3
+                    : "getMenuCounts should return [6, 0, 6, 3, 3] after full schedule";
+            resCm.completeCase("C101");
+            resCm.cancelCase("C102");
+            int[] updatedCounts = resCm.getMenuCounts();
+            assert updatedCounts[0] == 6 && updatedCounts[1] == 0 && updatedCounts[2] == 4
+                    : "getMenuCounts should exclude completed and cancelled cases from scheduled count";
             System.out.println("-> PASSED: Pending completion guard and Judge/Courtroom CRUD verified.\n");
         } catch (Exception e) {
             throw new RuntimeException("Resource CRUD test failed: " + e.getMessage(), e);
