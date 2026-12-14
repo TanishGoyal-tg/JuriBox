@@ -14,8 +14,8 @@ public class Courtroom {
     private Map<String, Set<Integer>> availableSlots;
     // Map: Date -> Set of booked time slots
     private Map<String, Set<Integer>> bookedSlots;
-    // List of schedule IDs currently assigned to this courtroom
-    private List<String> assignedScheduleIds;
+    // Set of schedule IDs currently assigned to this courtroom (insertion-ordered, O(1) add/remove)
+    private Set<String> assignedScheduleIds;
 
     public Courtroom(String courtroomId, String roomName, boolean highSecurity) {
         if (courtroomId == null || courtroomId.trim().isEmpty()) {
@@ -29,7 +29,7 @@ public class Courtroom {
         this.highSecurity = highSecurity;
         this.availableSlots = new HashMap<>();
         this.bookedSlots = new HashMap<>();
-        this.assignedScheduleIds = new ArrayList<>();
+        this.assignedScheduleIds = new LinkedHashSet<>();
     }
 
     public String getCourtroomId() {
@@ -55,12 +55,17 @@ public class Courtroom {
     }
 
     public List<String> getAssignedScheduleIds() {
-        return Collections.unmodifiableList(assignedScheduleIds);
+        return Collections.unmodifiableList(new ArrayList<>(assignedScheduleIds));
     }
 
     public void setAvailability(String date, Set<Integer> slots) {
-        availableSlots.put(date, new TreeSet<>(slots));
-        bookedSlots.putIfAbsent(date, new TreeSet<>());
+        if (date == null || date.trim().isEmpty()) {
+            throw new IllegalArgumentException("Date cannot be null or empty.");
+        }
+        Objects.requireNonNull(slots, "Slots cannot be null.");
+        String normalizedDate = date.trim();
+        availableSlots.put(normalizedDate, new TreeSet<>(slots));
+        bookedSlots.putIfAbsent(normalizedDate, new TreeSet<>());
     }
 
     public void setDefaultAvailability(String date, int maxSlots) {
@@ -72,19 +77,27 @@ public class Courtroom {
     }
 
     public Set<Integer> getAvailableSlotsForDate(String date) {
-        return availableSlots.getOrDefault(date, Collections.emptySet());
+        if (date == null) return Collections.emptySet();
+        Set<Integer> slots = availableSlots.get(date.trim());
+        return slots != null ? Collections.unmodifiableSet(slots) : Collections.emptySet();
     }
 
     public Set<Integer> getBookedSlotsForDate(String date) {
-        return bookedSlots.getOrDefault(date, Collections.emptySet());
+        if (date == null) return Collections.emptySet();
+        Set<Integer> slots = bookedSlots.get(date.trim());
+        return slots != null ? Collections.unmodifiableSet(slots) : Collections.emptySet();
     }
 
     public boolean isAvailable(String date, int startSlot, int duration) {
-        Set<Integer> workingSlots = availableSlots.get(date);
+        if (date == null || startSlot < 1 || duration <= 0) {
+            return false;
+        }
+        String normalizedDate = date.trim();
+        Set<Integer> workingSlots = availableSlots.get(normalizedDate);
         if (workingSlots == null) {
             return false;
         }
-        Set<Integer> booked = bookedSlots.getOrDefault(date, Collections.emptySet());
+        Set<Integer> booked = bookedSlots.getOrDefault(normalizedDate, Collections.emptySet());
 
         for (int s = startSlot; s < startSlot + duration; s++) {
             if (!workingSlots.contains(s) || booked.contains(s)) {
@@ -95,24 +108,33 @@ public class Courtroom {
     }
 
     public void bookSlots(String date, int startSlot, int duration, String scheduleId) {
-        bookedSlots.putIfAbsent(date, new TreeSet<>());
-        Set<Integer> booked = bookedSlots.get(date);
+        if (date == null || date.trim().isEmpty() || startSlot < 1 || duration <= 0) {
+            throw new IllegalArgumentException("Invalid booking slot parameters.");
+        }
+        String normalizedDate = date.trim();
+        bookedSlots.putIfAbsent(normalizedDate, new TreeSet<>());
+        Set<Integer> booked = bookedSlots.get(normalizedDate);
         for (int s = startSlot; s < startSlot + duration; s++) {
             booked.add(s);
         }
-        if (!assignedScheduleIds.contains(scheduleId)) {
-            assignedScheduleIds.add(scheduleId);
+        if (scheduleId != null && !scheduleId.trim().isEmpty()) {
+            assignedScheduleIds.add(scheduleId.trim().toUpperCase());
         }
     }
 
     public void releaseSlots(String date, int startSlot, int duration, String scheduleId) {
-        Set<Integer> booked = bookedSlots.get(date);
+        if (date == null || startSlot < 1 || duration <= 0) {
+            return;
+        }
+        Set<Integer> booked = bookedSlots.get(date.trim());
         if (booked != null) {
             for (int s = startSlot; s < startSlot + duration; s++) {
                 booked.remove(s);
             }
         }
-        assignedScheduleIds.remove(scheduleId);
+        if (scheduleId != null) {
+            assignedScheduleIds.remove(scheduleId.trim().toUpperCase());
+        }
     }
 
     public int getTotalBookedSlotsCount() {
@@ -132,11 +154,19 @@ public class Courtroom {
     }
 
     public Map<String, Set<Integer>> getAllAvailableSlots() {
-        return availableSlots;
+        return unmodifiableSlotMap(availableSlots);
     }
 
     public Map<String, Set<Integer>> getAllBookedSlots() {
-        return bookedSlots;
+        return unmodifiableSlotMap(bookedSlots);
+    }
+
+    private static Map<String, Set<Integer>> unmodifiableSlotMap(Map<String, Set<Integer>> source) {
+        Map<String, Set<Integer>> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, Set<Integer>> entry : source.entrySet()) {
+            copy.put(entry.getKey(), Collections.unmodifiableSet(entry.getValue()));
+        }
+        return Collections.unmodifiableMap(copy);
     }
 
     @Override

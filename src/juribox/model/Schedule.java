@@ -16,32 +16,20 @@ public class Schedule implements Comparable<Schedule> {
 
     public Schedule(String scheduleId, String caseId, String judgeId, String courtroomId,
                     String date, int startSlot, int durationSlots) {
-        if (scheduleId == null || scheduleId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Schedule ID cannot be null or empty.");
-        }
-        if (caseId == null || caseId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Case ID cannot be null or empty.");
-        }
-        if (judgeId == null || judgeId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Judge ID cannot be null or empty.");
-        }
-        if (courtroomId == null || courtroomId.trim().isEmpty()) {
-            throw new IllegalArgumentException("Courtroom ID cannot be null or empty.");
-        }
-        if (date == null || date.trim().isEmpty()) {
-            throw new IllegalArgumentException("Date cannot be null or empty.");
-        }
-        if (startSlot <= 0 || durationSlots <= 0) {
-            throw new IllegalArgumentException("Slots must be positive integers.");
-        }
+        this.scheduleId = requireNonBlankUpper(scheduleId, "Schedule ID");
+        this.caseId = requireNonBlankUpper(caseId, "Case ID");
+        setJudgeId(judgeId);
+        setCourtroomId(courtroomId);
+        setDate(date);
+        setStartSlot(startSlot);
+        setDurationSlots(durationSlots);
+    }
 
-        this.scheduleId = scheduleId.trim().toUpperCase();
-        this.caseId = caseId.trim().toUpperCase();
-        this.judgeId = judgeId.trim().toUpperCase();
-        this.courtroomId = courtroomId.trim().toUpperCase();
-        this.date = date.trim();
-        this.startSlot = startSlot;
-        this.durationSlots = durationSlots;
+    private static String requireNonBlankUpper(String value, String fieldName) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException(fieldName + " cannot be null or empty.");
+        }
+        return value.trim().toUpperCase();
     }
 
     public String getScheduleId() {
@@ -57,7 +45,7 @@ public class Schedule implements Comparable<Schedule> {
     }
 
     public void setJudgeId(String judgeId) {
-        this.judgeId = judgeId;
+        this.judgeId = requireNonBlankUpper(judgeId, "Judge ID");
     }
 
     public String getCourtroomId() {
@@ -65,7 +53,7 @@ public class Schedule implements Comparable<Schedule> {
     }
 
     public void setCourtroomId(String courtroomId) {
-        this.courtroomId = courtroomId;
+        this.courtroomId = requireNonBlankUpper(courtroomId, "Courtroom ID");
     }
 
     public String getDate() {
@@ -73,7 +61,10 @@ public class Schedule implements Comparable<Schedule> {
     }
 
     public void setDate(String date) {
-        this.date = date;
+        if (date == null || date.trim().isEmpty()) {
+            throw new IllegalArgumentException("Date cannot be null or empty.");
+        }
+        this.date = date.trim();
     }
 
     public int getStartSlot() {
@@ -81,6 +72,9 @@ public class Schedule implements Comparable<Schedule> {
     }
 
     public void setStartSlot(int startSlot) {
+        if (startSlot <= 0) {
+            throw new IllegalArgumentException("Slots must be positive integers.");
+        }
         this.startSlot = startSlot;
     }
 
@@ -89,6 +83,9 @@ public class Schedule implements Comparable<Schedule> {
     }
 
     public void setDurationSlots(int durationSlots) {
+        if (durationSlots <= 0) {
+            throw new IllegalArgumentException("Slots must be positive integers.");
+        }
         this.durationSlots = durationSlots;
     }
 
@@ -104,7 +101,7 @@ public class Schedule implements Comparable<Schedule> {
      * Checks if two schedules occupy overlapping time slots on the same date.
      */
     public boolean overlapsWith(Schedule other) {
-        if (!this.date.equalsIgnoreCase(other.date)) {
+        if (other == null || !this.date.equalsIgnoreCase(other.date)) {
             return false;
         }
         return !(this.getEndSlot() < other.getStartSlot() || other.getEndSlot() < this.getStartSlot());
