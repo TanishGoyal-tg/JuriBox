@@ -22,28 +22,36 @@ public class ConflictChecker {
                                          int maxDailySlots) {
         List<String> conflicts = new ArrayList<>();
 
-        // 1. Check double bookings (same date and overlapping slots)
-        for (int i = 0; i < schedules.size(); i++) {
-            Schedule s1 = schedules.get(i);
+        // 1. Group schedules by date to check double bookings only within the same day
+        Map<String, List<Schedule>> schedulesByDate = new HashMap<>();
+        for (Schedule s : schedules) {
+            String dateKey = s.getDate().toUpperCase();
+            schedulesByDate.computeIfAbsent(dateKey, k -> new ArrayList<>()).add(s);
+        }
 
-            for (int j = i + 1; j < schedules.size(); j++) {
-                Schedule s2 = schedules.get(j);
-
-                if (s1.getDate().equalsIgnoreCase(s2.getDate()) && s1.overlapsWith(s2)) {
-                    if (s1.getJudgeId().equalsIgnoreCase(s2.getJudgeId())) {
-                        conflicts.add(String.format("Judge Double-Booking: Judge %s on %s between Case %s (%s) and Case %s (%s)",
-                                s1.getJudgeId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
-                                s2.getCaseId(), s2.getSlotRangeDescription()));
-                    }
-                    if (s1.getCourtroomId().equalsIgnoreCase(s2.getCourtroomId())) {
-                        conflicts.add(String.format("Courtroom Double-Booking: Room %s on %s between Case %s (%s) and Case %s (%s)",
-                                s1.getCourtroomId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
-                                s2.getCaseId(), s2.getSlotRangeDescription()));
+        for (List<Schedule> daySchedules : schedulesByDate.values()) {
+            for (int i = 0; i < daySchedules.size(); i++) {
+                Schedule s1 = daySchedules.get(i);
+                for (int j = i + 1; j < daySchedules.size(); j++) {
+                    Schedule s2 = daySchedules.get(j);
+                    if (s1.overlapsWith(s2)) {
+                        if (s1.getJudgeId().equalsIgnoreCase(s2.getJudgeId())) {
+                            conflicts.add(String.format("Judge Double-Booking: Judge %s on %s between Case %s (%s) and Case %s (%s)",
+                                    s1.getJudgeId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
+                                    s2.getCaseId(), s2.getSlotRangeDescription()));
+                        }
+                        if (s1.getCourtroomId().equalsIgnoreCase(s2.getCourtroomId())) {
+                            conflicts.add(String.format("Courtroom Double-Booking: Room %s on %s between Case %s (%s) and Case %s (%s)",
+                                    s1.getCourtroomId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
+                                    s2.getCaseId(), s2.getSlotRangeDescription()));
+                        }
                     }
                 }
             }
+        }
 
-            // 2. Check individual schedule constraints
+        // 2. Check individual schedule constraints
+        for (Schedule s1 : schedules) {
             Case c = caseMap.get(s1.getCaseId());
             Judge judge = judgeMap.get(s1.getJudgeId());
             Courtroom room = courtroomMap.get(s1.getCourtroomId());
@@ -86,43 +94,68 @@ public class ConflictChecker {
     }
 
     /**
+     * Checks if an assignment is valid without throwing an exception.
+     */
+    public boolean isAssignmentValid(Case c, Judge judge, Courtroom courtroom,
+                                     String date, int startSlot, int duration,
+                                     Collection<Schedule> existingSchedules, String ignoreScheduleId,
+                                     int maxDailySlots) {
+        return findConflictReason(c, judge, courtroom, date, startSlot, duration,
+                existingSchedules, ignoreScheduleId, maxDailySlots) == null;
+    }
+
+    /**
      * Validates an assignment before confirming. Throws SchedulingConflictException if invalid.
      */
     public void validateAssignment(Case c, Judge judge, Courtroom courtroom,
                                    String date, int startSlot, int duration,
                                    List<Schedule> existingSchedules, String ignoreScheduleId,
                                    int maxDailySlots) throws SchedulingConflictException {
+        String conflictReason = findConflictReason(c, judge, courtroom, date, startSlot, duration,
+                existingSchedules, ignoreScheduleId, maxDailySlots);
+        if (conflictReason != null) {
+            throw new SchedulingConflictException(conflictReason);
+        }
+    }
+
+    private String findConflictReason(Case c, Judge judge, Courtroom courtroom,
+                                      String date, int startSlot, int duration,
+                                      Collection<Schedule> existingSchedules, String ignoreScheduleId,
+                                      int maxDailySlots) {
+        if (c == null || judge == null || courtroom == null || date == null) {
+            return "Case, judge, courtroom, and date must not be null.";
+        }
         int endSlot = startSlot + duration - 1;
 
-        if (startSlot < 1 || endSlot > maxDailySlots) {
-            throw new SchedulingConflictException(String.format(
-                    "Requested slot range (%d - %d) is outside court hours (1 to %d).", startSlot, endSlot, maxDailySlots));
+        if (startSlot < 1 || duration < 1 || endSlot > maxDailySlots) {
+            return String.format(
+                    "Requested slot range (%d - %d) is outside court hours (1 to %d).", startSlot, endSlot, maxDailySlots);
         }
 
         if (judge.getSpecialization() != c.getRequiredSpecialization()) {
-            throw new SchedulingConflictException(String.format(
+            return String.format(
                     "Judge %s (%s) does not match required specialization %s for Case %s.",
                     judge.getName(), judge.getSpecialization().getDisplayName(),
-                    c.getRequiredSpecialization().getDisplayName(), c.getCaseId()));
+                    c.getRequiredSpecialization().getDisplayName(), c.getCaseId());
         }
 
         if (c.requiresHighSecurity() && !courtroom.isHighSecurity()) {
-            throw new SchedulingConflictException(String.format(
+            return String.format(
                     "Case %s requires a high-security courtroom, but %s (%s) is standard security.",
-                    c.getCaseId(), courtroom.getCourtroomId(), courtroom.getRoomName()));
+                    c.getCaseId(), courtroom.getCourtroomId(), courtroom.getRoomName());
         }
 
         Set<Integer> judgeWorking = judge.getAvailableSlotsForDate(date);
         for (int s = startSlot; s <= endSlot; s++) {
             if (!judgeWorking.contains(s)) {
-                throw new SchedulingConflictException(String.format("Judge %s is not available on %s for Slot %d.", judge.getName(), date, s));
+                return String.format("Judge %s is not available on %s for Slot %d.", judge.getName(), date, s);
             }
         }
 
         Set<Integer> roomWorking = courtroom.getAvailableSlotsForDate(date);
         for (int s = startSlot; s <= endSlot; s++) {
             if (!roomWorking.contains(s)) {
-                throw new SchedulingConflictException(String.format("Courtroom %s is not open on %s for Slot %d.", courtroom.getRoomName(), date, s));
+                return String.format("Courtroom %s is not open on %s for Slot %d.", courtroom.getRoomName(), date, s);
             }
         }
 
@@ -134,17 +167,18 @@ public class ConflictChecker {
                 boolean slotOverlap = !(endSlot < existing.getStartSlot() || existing.getEndSlot() < startSlot);
                 if (slotOverlap) {
                     if (existing.getJudgeId().equalsIgnoreCase(judge.getJudgeId())) {
-                        throw new SchedulingConflictException(String.format(
+                        return String.format(
                                 "Judge conflict: Judge %s is already scheduled for Case %s during %s on %s.",
-                                judge.getName(), existing.getCaseId(), existing.getSlotRangeDescription(), date));
+                                judge.getName(), existing.getCaseId(), existing.getSlotRangeDescription(), date);
                     }
                     if (existing.getCourtroomId().equalsIgnoreCase(courtroom.getCourtroomId())) {
-                        throw new SchedulingConflictException(String.format(
+                        return String.format(
                                 "Courtroom conflict: Room %s is already booked for Case %s during %s on %s.",
-                                courtroom.getCourtroomId(), existing.getCaseId(), existing.getSlotRangeDescription(), date));
+                                courtroom.getCourtroomId(), existing.getCaseId(), existing.getSlotRangeDescription(), date);
                     }
                 }
             }
         }
+        return null;
     }
 }
