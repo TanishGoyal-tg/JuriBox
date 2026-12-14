@@ -17,13 +17,14 @@ import java.util.*;
  */
 public class Main {
     private static final Scanner scanner = new Scanner(System.in);
-    private static final CourtManager courtManager = new CourtManager("data");
+    private static CourtManager courtManager;
     private static final String R = "\u001B[0m", B = "\u001B[1m", D = "\u001B[90m",
             C = "\u001B[94m", BC = "\u001B[93m", W = "\u001B[97m", G = "\u001B[92m", Y = "\u001B[93m", RD = "\u001B[91m";
 
     public static void main(String[] args) {
         String bar = C + "+============================================================+" + R;
         System.out.println("\n" + bar + "\n" + C + "| " + B + W + String.format("%10s%-48s", "", "JURIBOX  -  COURT CASE SCHEDULING SIMULATOR") + C + " |\n" + bar);
+        courtManager = new CourtManager("data");
         if (courtManager.isMySqlConnected()) {
             System.out.println(G + "[JDBC OK] Connected to MySQL database." + R);
         } else {
@@ -144,9 +145,9 @@ public class Main {
 
     private static void handleAddCase() throws DuplicateEntityException {
         System.out.print(BC + "> Enter Case ID (e.g. C107): " + R);
-        String id = scanner.nextLine().trim().toUpperCase();
+        String id = requireNonEmptyInput(scanner.nextLine(), "Case ID").toUpperCase();
         System.out.print(BC + "> Enter Case Title: " + R);
-        String title = scanner.nextLine().trim();
+        String title = requireNonEmptyInput(scanner.nextLine(), "Case Title");
         System.out.print(BC + "> Case Type (1. Civil, 2. Criminal, 3. Property): " + R);
         CaseType type = parseCaseTypeChoice(scanner.nextLine().trim());
 
@@ -186,6 +187,19 @@ public class Main {
         System.out.println(G + "[OK] Case " + id + " registered as PENDING." + R);
     }
 
+    private static String requireNonEmptyInput(String raw, String fieldName) {
+        String trimmed = (raw == null) ? "" : raw.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException(fieldName + " cannot be empty.");
+        }
+        return trimmed;
+    }
+
+    private static String truncateText(String value, int maxLen) {
+        if (value == null) return "";
+        return value.length() > maxLen ? value.substring(0, maxLen - 3) + "..." : value;
+    }
+
     private static CaseType parseCaseTypeChoice(String input) {
         switch (Integer.parseInt(input)) {
             case 1: return CaseType.CIVIL;
@@ -214,9 +228,13 @@ public class Main {
                 "ID", "Title", "Type", "Priority", "Slots", "Status", "Schedule");
         System.out.println(line);
         for (Case c : cases) {
-            String title = c.getTitle().length() > 26 ? c.getTitle().substring(0, 23) + "..." : c.getTitle();
+            String title = truncateText(c.getTitle(), 26);
             String pc = c.getPriority() == Priority.HIGH ? RD : c.getPriority() == Priority.MEDIUM ? Y : G;
-            String sc = c.getStatus() == CaseStatus.PENDING ? Y : c.getStatus() == CaseStatus.SCHEDULED ? G : "\u001B[96m";
+            String sc;
+            if (c.getStatus() == CaseStatus.PENDING) sc = Y;
+            else if (c.getStatus() == CaseStatus.SCHEDULED || c.getStatus() == CaseStatus.COMPLETED) sc = G;
+            else if (c.getStatus() == CaseStatus.CANCELLED) sc = RD;
+            else sc = "\u001B[96m";
             String sched = c.getAssignedScheduleId() != null ? c.getAssignedScheduleId() : "-";
             System.out.printf(C + "| " + B + W + "%-6s " + C + "| " + R + "%-26s " + C + "| " + R + "%-8s " + C + "| " + pc + "%-8s " + C + "| " + R + "%-5d " + C + "| " + sc + "%-11s " + C + "| " + (sched.equals("-") ? D : BC) + "%-13s " + C + "|" + R + "\n",
                     c.getCaseId(), title, c.getCaseType().getDisplayName(), c.getPriority().getDisplayName(),
@@ -227,9 +245,9 @@ public class Main {
 
     private static void handleAddJudge() throws DuplicateEntityException {
         System.out.print(BC + "> Enter Judge ID (e.g. J04): " + R);
-        String id = scanner.nextLine().trim().toUpperCase();
+        String id = requireNonEmptyInput(scanner.nextLine(), "Judge ID").toUpperCase();
         System.out.print(BC + "> Enter Judge Full Name: " + R);
-        String name = scanner.nextLine().trim();
+        String name = requireNonEmptyInput(scanner.nextLine(), "Judge Name");
         System.out.print(BC + "> Specialization (1. Civil, 2. Criminal, 3. Property): " + R);
         CaseType spec = parseCaseTypeChoice(scanner.nextLine().trim());
         courtManager.addJudge(new Judge(id, name, spec));
@@ -238,9 +256,9 @@ public class Main {
 
     private static void handleAddCourtroom() throws DuplicateEntityException {
         System.out.print(BC + "> Enter Courtroom ID (e.g. CR04): " + R);
-        String id = scanner.nextLine().trim().toUpperCase();
+        String id = requireNonEmptyInput(scanner.nextLine(), "Courtroom ID").toUpperCase();
         System.out.print(BC + "> Enter Room Name/Number: " + R);
-        String name = scanner.nextLine().trim();
+        String name = requireNonEmptyInput(scanner.nextLine(), "Room Name");
         System.out.print(BC + "> Is this a High-Security courtroom? (Y/N): " + R);
         courtManager.addCourtroom(new Courtroom(id, name, scanner.nextLine().trim().equalsIgnoreCase("Y")));
         System.out.println(G + "[OK] Courtroom " + id + " registered." + R);
@@ -252,14 +270,14 @@ public class Main {
         System.out.println(jLine + "\n" + String.format(C + "| " + B + W + "%-6s " + C + "| " + B + W + "%-24s " + C + "| " + B + W + "%-14s " + C + "| " + B + W + "%-12s " + C + "|" + R, "ID", "Name", "Specialization", "Active Cases") + "\n" + jLine);
         for (Judge j : courtManager.getAllJudges()) {
             System.out.printf(C + "| " + B + W + "%-6s " + C + "| " + R + "%-24s " + C + "| " + R + "%-14s " + C + "| " + R + "%-12d " + C + "|" + R + "\n",
-                    j.getJudgeId(), j.getName(), j.getSpecialization().getDisplayName(), j.getAssignedScheduleIds().size());
+                    j.getJudgeId(), truncateText(j.getName(), 24), j.getSpecialization().getDisplayName(), j.getAssignedScheduleIds().size());
         }
         System.out.println(jLine + "\n\n" + B + BC + ">> COURTROOMS" + R);
         String rLine = C + "+--------+------------------------------+---------------+--------------+" + R;
         System.out.println(rLine + "\n" + String.format(C + "| " + B + W + "%-6s " + C + "| " + B + W + "%-28s " + C + "| " + B + W + "%-13s " + C + "| " + B + W + "%-12s " + C + "|" + R, "ID", "Room Name", "Security", "Active Cases") + "\n" + rLine);
         for (Courtroom cr : courtManager.getAllCourtrooms()) {
             System.out.printf(C + "| " + B + W + "%-6s " + C + "| " + R + "%-28s " + C + "| " + (cr.isHighSecurity() ? RD : G) + "%-13s " + C + "| " + R + "%-12d " + C + "|" + R + "\n",
-                    cr.getCourtroomId(), cr.getRoomName(), cr.isHighSecurity() ? "High Security" : "Standard", cr.getAssignedScheduleIds().size());
+                    cr.getCourtroomId(), truncateText(cr.getRoomName(), 28), cr.isHighSecurity() ? "High Security" : "Standard", cr.getAssignedScheduleIds().size());
         }
         System.out.println(rLine);
     }
@@ -377,8 +395,12 @@ public class Main {
                 System.out.print(BC + "> New Priority (1. High, 2. Medium, 3. Low, blank to keep): " + R);
                 String priInput = scanner.nextLine().trim();
                 Priority newPri = priInput.isEmpty() ? null : parsePriorityChoice(priInput);
-                courtManager.updateCaseDetails(id, newTitle, newPri);
-                System.out.println(G + "[OK] Updated case " + id + "." + R);
+                if (newTitle.isEmpty() && newPri == null) {
+                    System.out.println(Y + "[INFO] No changes provided." + R);
+                } else {
+                    courtManager.updateCaseDetails(id, newTitle, newPri);
+                    System.out.println(G + "[OK] Updated case " + id + "." + R);
+                }
                 break;
             case 2:
                 courtManager.completeCase(id);
@@ -409,7 +431,9 @@ public class Main {
             System.out.println(G + "[OK] Exported judges.csv, courtrooms.csv, cases.csv, schedules.csv to data/." + R);
         } else if (opt == 2) {
             int count = courtManager.importFromCsv();
-            System.out.println(G + "[OK] Imported " + count + " record(s) from CSV." + R);
+            System.out.println(count > 0
+                    ? G + "[OK] Imported " + count + " record(s) from CSV." + R
+                    : Y + "[INFO] No CSV files found in data/ to import." + R);
         } else if (opt == 3) {
             System.out.print(BC + "> Enter batch file path (e.g. data/batch_cases.txt): " + R);
             String path = scanner.nextLine().trim();

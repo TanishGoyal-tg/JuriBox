@@ -133,6 +133,7 @@ public class CourtManager {
     // --- Case Management ---
 
     public void addCase(Case caseObj) throws DuplicateEntityException {
+        Objects.requireNonNull(caseObj, "Case cannot be null.");
         if (caseMap.containsKey(caseObj.getCaseId())) {
             throw new DuplicateEntityException("Case with ID '" + caseObj.getCaseId() + "' already exists.");
         }
@@ -167,6 +168,9 @@ public class CourtManager {
 
     public void cancelCase(String caseId) throws EntityNotFoundException {
         Case c = searchCase(caseId);
+        if (c.getStatus() == CaseStatus.COMPLETED) {
+            throw new IllegalStateException("Completed case " + c.getCaseId() + " cannot be cancelled.");
+        }
         int released = releaseAndRemoveSchedulesForCase(c.getCaseId());
         c.setAssignedScheduleId(null);
         c.setStatus(CaseStatus.CANCELLED);
@@ -251,6 +255,7 @@ public class CourtManager {
     // --- Judge & Courtroom Management ---
 
     public void addJudge(Judge judge) throws DuplicateEntityException {
+        Objects.requireNonNull(judge, "Judge cannot be null.");
         if (judgeMap.containsKey(judge.getJudgeId())) {
             throw new DuplicateEntityException("Judge with ID '" + judge.getJudgeId() + "' already exists.");
         }
@@ -278,6 +283,7 @@ public class CourtManager {
     }
 
     public void addCourtroom(Courtroom courtroom) throws DuplicateEntityException {
+        Objects.requireNonNull(courtroom, "Courtroom cannot be null.");
         if (courtroomMap.containsKey(courtroom.getCourtroomId())) {
             throw new DuplicateEntityException(
                     "Courtroom with ID '" + courtroom.getCourtroomId() + "' already exists.");
@@ -330,6 +336,10 @@ public class CourtManager {
             String targetJudgeId, String targetCourtroomId)
             throws EntityNotFoundException, SchedulingConflictException {
         Case c = searchCase(caseId);
+        if (c.getStatus() == CaseStatus.COMPLETED || c.getStatus() == CaseStatus.CANCELLED) {
+            throw new SchedulingConflictException(
+                    "Cannot reschedule closed case " + c.getCaseId() + " (status: " + c.getStatus() + ").");
+        }
         Schedule oldSchedule = scheduleByCaseMap.get(c.getCaseId());
 
         if (oldSchedule == null) {
@@ -339,20 +349,33 @@ public class CourtManager {
         Judge oldJudge = judgeMap.get(oldSchedule.getJudgeId());
         Courtroom oldRoom = courtroomMap.get(oldSchedule.getCourtroomId());
 
-        Judge judge = (targetJudgeId != null && !targetJudgeId.isEmpty())
+        Judge judge = (targetJudgeId != null && !targetJudgeId.trim().isEmpty())
                 ? searchJudge(targetJudgeId)
                 : oldJudge;
-        Courtroom room = (targetCourtroomId != null && !targetCourtroomId.isEmpty())
+        Courtroom room = (targetCourtroomId != null && !targetCourtroomId.trim().isEmpty())
                 ? searchCourtroom(targetCourtroomId)
                 : oldRoom;
+        if (judge == null) {
+            throw new EntityNotFoundException("Assigned judge '" + oldSchedule.getJudgeId() + "' not found.");
+        }
+        if (room == null) {
+            throw new EntityNotFoundException("Assigned courtroom '" + oldSchedule.getCourtroomId() + "' not found.");
+        }
 
         int duration = c.getDurationSlots();
-        addCourtDate(newDate);
+        boolean dateAdded = addCourtDate(newDate);
         String normalizedDate = LocalDate.parse(newDate.trim()).toString();
 
-        conflictChecker.validateAssignment(
-                c, judge, room, normalizedDate, newStartSlot, duration,
-                schedules, oldSchedule.getScheduleId(), MAX_DAILY_SLOTS);
+        try {
+            conflictChecker.validateAssignment(
+                    c, judge, room, normalizedDate, newStartSlot, duration,
+                    schedules, oldSchedule.getScheduleId(), MAX_DAILY_SLOTS);
+        } catch (SchedulingConflictException e) {
+            if (dateAdded) {
+                courtDates.remove(normalizedDate);
+            }
+            throw e;
+        }
 
         if (oldJudge != null) {
             oldJudge.releaseSlots(oldSchedule.getDate(), oldSchedule.getStartSlot(), oldSchedule.getDurationSlots(),
@@ -382,9 +405,13 @@ public class CourtManager {
     // --- Daily Schedule & Reporting ---
 
     public List<Schedule> getDailySchedule(String date) {
+        if (date == null || date.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        String normalizedDate = date.trim();
         List<Schedule> daily = new ArrayList<>();
         for (Schedule s : schedules) {
-            if (s.getDate().equals(date)) {
+            if (s.getDate().equals(normalizedDate)) {
                 daily.add(s);
             }
         }
@@ -408,7 +435,7 @@ public class CourtManager {
                         + W + "%-20s " + C + "| " + B + W + "%-27s " + C + "| " + B + W + "%-8s " + C + "|" + R + "\n",
                 "Time Slot", "Case ID", "Case Type", "Judge", "Courtroom", "Priority")).append(line);
         if (daily.isEmpty()) {
-            sb.append(C + "| " + D + String.format("%-104s", "No hearings scheduled for this date.") + C + " |" + R
+            sb.append(C + "| " + D + String.format("%-106s", "No hearings scheduled for this date.") + C + " |" + R
                     + "\n");
         } else {
             for (Schedule s : daily) {
@@ -636,9 +663,10 @@ public class CourtManager {
     // --- Multithreaded Court Session Simulation ---
 
     public void simulateCourtDay(String date, int delayMs) {
-        recordActivity("SIM", "Started live simulation for " + date);
+        String targetDate = (date == null || date.trim().isEmpty()) ? getDefaultCourtDate() : date.trim();
+        recordActivity("SIM", "Started live simulation for " + targetDate);
         courtSimulation.simulateDaySessions(
-                date, getAllCourtrooms(), new ArrayList<>(schedules),
+                targetDate, getAllCourtrooms(), new ArrayList<>(schedules),
                 new HashMap<>(caseMap), new HashMap<>(judgeMap), delayMs);
     }
 
@@ -748,7 +776,7 @@ public class CourtManager {
                 try {
                     Judge j = new Judge(row.get(0), row.get(1), CaseType.fromString(row.get(2)));
                     judgeMap.put(j.getJudgeId(), j);
-                    for (String d : courtDates) j.setDefaultAvailability(d, MAX_DAILY_SLOTS);
+                    for (String d : courtDates) ensureJudgeAvailability(j, d);
                     loadedCount++;
                 } catch (RuntimeException e) {
                     System.err.println("[CSV WARNING] Skipped judge row: " + e.getMessage());
@@ -762,7 +790,7 @@ public class CourtManager {
                 try {
                     Courtroom cr = new Courtroom(row.get(0), row.get(1), Boolean.parseBoolean(row.get(2)));
                     courtroomMap.put(cr.getCourtroomId(), cr);
-                    for (String d : courtDates) cr.setDefaultAvailability(d, MAX_DAILY_SLOTS);
+                    for (String d : courtDates) ensureCourtroomAvailability(cr, d);
                     loadedCount++;
                 } catch (RuntimeException e) {
                     System.err.println("[CSV WARNING] Skipped courtroom row: " + e.getMessage());
@@ -1083,23 +1111,30 @@ public class CourtManager {
     }
 
     public synchronized void loadFromDatabase() throws SQLException {
+        List<Case> loadedCases = databaseManager.loadCases();
+        List<Judge> loadedJudges = databaseManager.loadJudges();
+        List<Courtroom> loadedCourtrooms = databaseManager.loadCourtrooms();
+        List<Schedule> loadedSchedules = databaseManager.loadSchedules();
+
         clearInMemoryState();
 
-        for (Case c : databaseManager.loadCases()) {
+        for (Case c : loadedCases) {
             cases.add(c);
             caseMap.put(c.getCaseId(), c);
         }
-        for (Judge j : databaseManager.loadJudges()) {
+        for (Judge j : loadedJudges) {
             judgeMap.put(j.getJudgeId(), j);
-            for (String d : courtDates)
-                j.setDefaultAvailability(d, MAX_DAILY_SLOTS);
+            for (String d : courtDates) {
+                ensureJudgeAvailability(j, d);
+            }
         }
-        for (Courtroom cr : databaseManager.loadCourtrooms()) {
+        for (Courtroom cr : loadedCourtrooms) {
             courtroomMap.put(cr.getCourtroomId(), cr);
-            for (String d : courtDates)
-                cr.setDefaultAvailability(d, MAX_DAILY_SLOTS);
+            for (String d : courtDates) {
+                ensureCourtroomAvailability(cr, d);
+            }
         }
-        for (Schedule s : databaseManager.loadSchedules()) {
+        for (Schedule s : loadedSchedules) {
             registerLoadedSchedule(s);
         }
         syncScheduleIdCounter();
