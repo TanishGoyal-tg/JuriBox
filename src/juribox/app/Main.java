@@ -97,13 +97,31 @@ public class Main {
     }
 
     private static void printMenu() {
-        List<Case> all = courtManager.getAllCases();
         int[] dbCounts = courtManager.getDatabaseMenuCounts();
-        int totalCases = (dbCounts != null) ? dbCounts[0] : all.size();
-        int pendingCases = (dbCounts != null) ? dbCounts[1] : courtManager.getPendingCases().size();
-        long scheduled = (dbCounts != null) ? dbCounts[2] : all.stream().filter(Case::isScheduled).count();
-        int totalJudges = (dbCounts != null) ? dbCounts[3] : courtManager.getAllJudges().size();
-        int totalRooms = (dbCounts != null) ? dbCounts[4] : courtManager.getAllCourtrooms().size();
+        int totalCases;
+        int pendingCases = 0;
+        long scheduled = 0;
+        int totalJudges;
+        int totalRooms;
+        if (dbCounts != null) {
+            totalCases = dbCounts[0];
+            pendingCases = dbCounts[1];
+            scheduled = dbCounts[2];
+            totalJudges = dbCounts[3];
+            totalRooms = dbCounts[4];
+        } else {
+            List<Case> all = courtManager.getAllCases();
+            totalCases = all.size();
+            for (Case c : all) {
+                if (c.getStatus() == CaseStatus.PENDING) {
+                    pendingCases++;
+                } else if (c.isScheduled()) {
+                    scheduled++;
+                }
+            }
+            totalJudges = courtManager.getAllJudges().size();
+            totalRooms = courtManager.getAllCourtrooms().size();
+        }
         String bar = C + "+======================================================================+" + R;
         String sep = C + "+----------------------------------------------------------------------+" + R;
         String stats = String.format("Cases: %d | Pending: %d | Scheduled: %d | Judges: %d | Rooms: %d",

@@ -1,6 +1,5 @@
 package juribox.service;
 
-import juribox.exception.CourtSchedulingException.SchedulingConflictException;
 import juribox.model.*;
 import juribox.model.Case.*;
 
@@ -55,36 +54,50 @@ public class Scheduler {
         }
         if (pendingQueue.isEmpty()) return newlyScheduled;
 
-        // 2. Poll cases in priority order and allocate earliest conflict-free slots
+        // 2. Pre-index judges by specialization, rooms by security tier, and existing schedules by date
+        Map<CaseType, List<Judge>> judgesBySpec = new HashMap<>();
+        for (Judge j : judgeMap.values()) {
+            judgesBySpec.computeIfAbsent(j.getSpecialization(), k -> new ArrayList<>()).add(j);
+        }
+
+        List<Courtroom> allRooms = new ArrayList<>(courtroomMap.values());
+        List<Courtroom> highSecurityRooms = new ArrayList<>();
+        for (Courtroom cr : allRooms) {
+            if (cr.isHighSecurity()) {
+                highSecurityRooms.add(cr);
+            }
+        }
+
+        Map<String, List<Schedule>> schedulesByDate = new HashMap<>();
+        for (Schedule existing : existingSchedules) {
+            schedulesByDate.computeIfAbsent(existing.getDate().toUpperCase(), k -> new ArrayList<>()).add(existing);
+        }
+
+        // 3. Poll cases in priority order and allocate earliest conflict-free slots
         while (!pendingQueue.isEmpty()) {
             Case caseObj = pendingQueue.poll();
-            List<Judge> eligibleJudges = new ArrayList<>();
-            for (Judge j : judgeMap.values()) {
-                if (j.getSpecialization() == caseObj.getRequiredSpecialization()) {
-                    eligibleJudges.add(j);
-                }
+            List<Judge> eligibleJudges = judgesBySpec.getOrDefault(
+                    caseObj.getRequiredSpecialization(), Collections.emptyList());
+            List<Courtroom> eligibleRooms = caseObj.requiresHighSecurity() ? highSecurityRooms : allRooms;
+
+            if (eligibleJudges.isEmpty() || eligibleRooms.isEmpty()) {
+                continue;
             }
 
-            List<Courtroom> eligibleRooms = new ArrayList<>();
-            for (Courtroom cr : courtroomMap.values()) {
-                if (!caseObj.requiresHighSecurity() || cr.isHighSecurity()) {
-                    eligibleRooms.add(cr);
-                }
-            }
-
+            int duration = caseObj.getDurationSlots();
             dateLoop:
             for (String date : courtDates) {
+                List<Schedule> daySchedules = schedulesByDate.getOrDefault(date.toUpperCase(), Collections.emptyList());
                 for (Judge judge : eligibleJudges) {
                     for (Courtroom room : eligibleRooms) {
-                        int duration = caseObj.getDurationSlots();
-
                         for (int startSlot = 1; startSlot <= (maxDailySlots - duration + 1); startSlot++) {
-                            try {
-                                conflictChecker.validateAssignment(
-                                        caseObj, judge, room, date, startSlot, duration,
-                                        existingSchedules, null, maxDailySlots
-                                );
-
+                            if (!judge.isAvailable(date, startSlot, duration)
+                                    || !room.isAvailable(date, startSlot, duration)) {
+                                continue;
+                            }
+                            if (conflictChecker.isAssignmentValid(
+                                    caseObj, judge, room, date, startSlot, duration,
+                                    daySchedules, null, maxDailySlots)) {
                                 String scheduleId = "SCH-" + (++scheduleIdCounter);
                                 Schedule schedule = new Schedule(scheduleId, caseObj.getCaseId(),
                                         judge.getJudgeId(), room.getCourtroomId(), date, startSlot, duration);
@@ -95,10 +108,9 @@ public class Scheduler {
                                 caseObj.setAssignedScheduleId(scheduleId);
 
                                 existingSchedules.add(schedule);
+                                schedulesByDate.computeIfAbsent(date.toUpperCase(), k -> new ArrayList<>()).add(schedule);
                                 newlyScheduled.add(schedule);
                                 break dateLoop;
-                            } catch (SchedulingConflictException ignored) {
-                                // Try next slot
                             }
                         }
                     }

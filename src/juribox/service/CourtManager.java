@@ -29,6 +29,7 @@ public class CourtManager {
     private final Map<String, Judge> judgeMap;
     private final Map<String, Courtroom> courtroomMap;
     private final List<Schedule> schedules;
+    private final Map<String, Schedule> scheduleByCaseMap;
     private final List<String> courtDates;
     private final Deque<String> recentActivityLog;
     private final Map<String, String> lastActionByEntity;
@@ -47,6 +48,7 @@ public class CourtManager {
         this.judgeMap = new LinkedHashMap<>();
         this.courtroomMap = new LinkedHashMap<>();
         this.schedules = new ArrayList<>();
+        this.scheduleByCaseMap = new HashMap<>();
         this.courtDates = new ArrayList<>();
         this.recentActivityLog = new ArrayDeque<>();
         this.lastActionByEntity = new LinkedHashMap<>();
@@ -95,16 +97,33 @@ public class CourtManager {
         courtDates.add(normalized);
         Collections.sort(courtDates);
         for (Judge j : judgeMap.values()) {
-            if (j.getAvailableSlotsForDate(normalized).isEmpty()) {
-                j.setDefaultAvailability(normalized, MAX_DAILY_SLOTS);
-            }
+            ensureJudgeAvailability(j, normalized);
         }
         for (Courtroom cr : courtroomMap.values()) {
-            if (cr.getAvailableSlotsForDate(normalized).isEmpty()) {
-                cr.setDefaultAvailability(normalized, MAX_DAILY_SLOTS);
-            }
+            ensureCourtroomAvailability(cr, normalized);
         }
         return true;
+    }
+
+    private void ensureJudgeAvailability(Judge j, String date) {
+        if (j.getAvailableSlotsForDate(date).isEmpty()) {
+            j.setDefaultAvailability(date, MAX_DAILY_SLOTS);
+        }
+    }
+
+    private void ensureCourtroomAvailability(Courtroom cr, String date) {
+        if (cr.getAvailableSlotsForDate(date).isEmpty()) {
+            cr.setDefaultAvailability(date, MAX_DAILY_SLOTS);
+        }
+    }
+
+    private void clearInMemoryState() {
+        cases.clear();
+        caseMap.clear();
+        judgeMap.clear();
+        courtroomMap.clear();
+        schedules.clear();
+        scheduleByCaseMap.clear();
     }
 
     public String getDefaultCourtDate() {
@@ -194,6 +213,7 @@ public class CourtManager {
                 removed++;
             }
         }
+        scheduleByCaseMap.remove(normalizedCaseId);
         if (removed > 0 && autoSyncDb) {
             try {
                 databaseManager.deleteSchedulesByCaseId(normalizedCaseId);
@@ -218,6 +238,9 @@ public class CourtManager {
     }
 
     public Case searchCase(String caseId) throws EntityNotFoundException {
+        if (caseId == null || caseId.trim().isEmpty()) {
+            throw new EntityNotFoundException("Case ID cannot be empty.");
+        }
         Case c = caseMap.get(caseId.trim().toUpperCase());
         if (c == null) {
             throw new EntityNotFoundException("Case with ID '" + caseId + "' not found.");
@@ -233,9 +256,7 @@ public class CourtManager {
         }
         judgeMap.put(judge.getJudgeId(), judge);
         for (String date : courtDates) {
-            if (judge.getAvailableSlotsForDate(date).isEmpty()) {
-                judge.setDefaultAvailability(date, MAX_DAILY_SLOTS);
-            }
+            ensureJudgeAvailability(judge, date);
         }
         trySyncJudge(judge);
         recordActivity(judge.getJudgeId(), "Registered Judge " + judge.getName());
@@ -246,6 +267,9 @@ public class CourtManager {
     }
 
     public Judge searchJudge(String judgeId) throws EntityNotFoundException {
+        if (judgeId == null || judgeId.trim().isEmpty()) {
+            throw new EntityNotFoundException("Judge ID cannot be empty.");
+        }
         Judge j = judgeMap.get(judgeId.trim().toUpperCase());
         if (j == null) {
             throw new EntityNotFoundException("Judge with ID '" + judgeId + "' not found.");
@@ -260,9 +284,7 @@ public class CourtManager {
         }
         courtroomMap.put(courtroom.getCourtroomId(), courtroom);
         for (String date : courtDates) {
-            if (courtroom.getAvailableSlotsForDate(date).isEmpty()) {
-                courtroom.setDefaultAvailability(date, MAX_DAILY_SLOTS);
-            }
+            ensureCourtroomAvailability(courtroom, date);
         }
         trySyncCourtroom(courtroom);
         recordActivity(courtroom.getCourtroomId(), "Registered Courtroom " + courtroom.getRoomName());
@@ -273,6 +295,9 @@ public class CourtManager {
     }
 
     public Courtroom searchCourtroom(String courtroomId) throws EntityNotFoundException {
+        if (courtroomId == null || courtroomId.trim().isEmpty()) {
+            throw new EntityNotFoundException("Courtroom ID cannot be empty.");
+        }
         Courtroom cr = courtroomMap.get(courtroomId.trim().toUpperCase());
         if (cr == null) {
             throw new EntityNotFoundException("Courtroom with ID '" + courtroomId + "' not found.");
@@ -290,6 +315,7 @@ public class CourtManager {
         List<Schedule> newlyScheduled = scheduler.schedulePendingCases(
                 cases, judgeMap, courtroomMap, schedules, courtDates, MAX_DAILY_SLOTS, strategy);
         for (Schedule s : newlyScheduled) {
+            scheduleByCaseMap.put(s.getCaseId(), s);
             Case c = caseMap.get(s.getCaseId());
             if (c != null) {
                 trySyncCase(c);
@@ -304,13 +330,7 @@ public class CourtManager {
             String targetJudgeId, String targetCourtroomId)
             throws EntityNotFoundException, SchedulingConflictException {
         Case c = searchCase(caseId);
-        Schedule oldSchedule = null;
-        for (Schedule s : schedules) {
-            if (s.getCaseId().equalsIgnoreCase(caseId)) {
-                oldSchedule = s;
-                break;
-            }
-        }
+        Schedule oldSchedule = scheduleByCaseMap.get(c.getCaseId());
 
         if (oldSchedule == null) {
             throw new EntityNotFoundException("Cannot reschedule: No existing schedule found for Case " + caseId);
@@ -419,25 +439,49 @@ public class CourtManager {
 
     public String getFormattedStatistics() {
         long totalCases = cases.size();
-        long scheduled = cases.stream().filter(c -> c.getStatus() == CaseStatus.SCHEDULED).count();
-        long pending = cases.stream().filter(c -> c.getStatus() == CaseStatus.PENDING).count();
-        long rescheduled = cases.stream().filter(c -> c.getStatus() == CaseStatus.RESCHEDULED).count();
-        long completed = cases.stream().filter(c -> c.getStatus() == CaseStatus.COMPLETED).count();
-        long cancelled = cases.stream().filter(c -> c.getStatus() == CaseStatus.CANCELLED).count();
-        long urgentTotal = cases.stream().filter(Case::isUrgent).count();
-        long urgentDone = cases.stream().filter(Case::isUrgent).filter(Case::isScheduled).count();
-        double avgUrgency = PageResult.averageUrgencyScore(cases);
+        long scheduled = 0;
+        long pending = 0;
+        long rescheduled = 0;
+        long completed = 0;
+        long cancelled = 0;
+        long urgentTotal = 0;
+        long urgentDone = 0;
+        double urgencySum = 0.0;
+
+        for (Case c : cases) {
+            CaseStatus st = c.getStatus();
+            if (st == CaseStatus.SCHEDULED) scheduled++;
+            else if (st == CaseStatus.PENDING) pending++;
+            else if (st == CaseStatus.RESCHEDULED) rescheduled++;
+            else if (st == CaseStatus.COMPLETED) completed++;
+            else if (st == CaseStatus.CANCELLED) cancelled++;
+
+            if (c.isUrgent()) {
+                urgentTotal++;
+                if (c.isScheduled()) {
+                    urgentDone++;
+                }
+            }
+            urgencySum += c.calculateUrgencyScore();
+        }
+        double avgUrgency = totalCases > 0 ? (urgencySum / totalCases) : 0.0;
 
         int totalPossibleJudgeSlots = judgeMap.size() * courtDates.size() * MAX_DAILY_SLOTS;
-        int totalBookedJudgeSlots = judgeMap.values().stream()
-                .mapToInt(j -> courtDates.stream().mapToInt(d -> j.getBookedSlotsForDate(d).size()).sum())
-                .sum();
+        int totalBookedJudgeSlots = 0;
+        for (Judge j : judgeMap.values()) {
+            for (String d : courtDates) {
+                totalBookedJudgeSlots += j.getBookedSlotsForDate(d).size();
+            }
+        }
         double jUtil = totalPossibleJudgeSlots > 0 ? (totalBookedJudgeSlots * 100.0 / totalPossibleJudgeSlots) : 0.0;
 
         int totalPossibleRoomSlots = courtroomMap.size() * courtDates.size() * MAX_DAILY_SLOTS;
-        int totalBookedRoomSlots = courtroomMap.values().stream()
-                .mapToInt(cr -> courtDates.stream().mapToInt(d -> cr.getBookedSlotsForDate(d).size()).sum())
-                .sum();
+        int totalBookedRoomSlots = 0;
+        for (Courtroom cr : courtroomMap.values()) {
+            for (String d : courtDates) {
+                totalBookedRoomSlots += cr.getBookedSlotsForDate(d).size();
+            }
+        }
         double crUtil = totalPossibleRoomSlots > 0 ? (totalBookedRoomSlots * 100.0 / totalPossibleRoomSlots) : 0.0;
 
         List<String> conflicts = detectConflicts();
@@ -695,11 +739,7 @@ public class CourtManager {
             return 0;
         }
 
-        cases.clear();
-        caseMap.clear();
-        judgeMap.clear();
-        courtroomMap.clear();
-        schedules.clear();
+        clearInMemoryState();
 
         int loadedCount = 0;
         if (judgesFile.exists()) {
@@ -928,22 +968,19 @@ public class CourtManager {
 
     private void registerLoadedSchedule(Schedule s) {
         schedules.add(s);
+        scheduleByCaseMap.put(s.getCaseId(), s);
         if (!courtDates.contains(s.getDate())) {
             courtDates.add(s.getDate());
             Collections.sort(courtDates);
         }
         Judge j = judgeMap.get(s.getJudgeId());
         if (j != null) {
-            if (j.getAvailableSlotsForDate(s.getDate()).isEmpty()) {
-                j.setDefaultAvailability(s.getDate(), MAX_DAILY_SLOTS);
-            }
+            ensureJudgeAvailability(j, s.getDate());
             j.bookSlots(s.getDate(), s.getStartSlot(), s.getDurationSlots(), s.getScheduleId());
         }
         Courtroom cr = courtroomMap.get(s.getCourtroomId());
         if (cr != null) {
-            if (cr.getAvailableSlotsForDate(s.getDate()).isEmpty()) {
-                cr.setDefaultAvailability(s.getDate(), MAX_DAILY_SLOTS);
-            }
+            ensureCourtroomAvailability(cr, s.getDate());
             cr.bookSlots(s.getDate(), s.getStartSlot(), s.getDurationSlots(), s.getScheduleId());
         }
     }
@@ -1046,11 +1083,7 @@ public class CourtManager {
     }
 
     public synchronized void loadFromDatabase() throws SQLException {
-        cases.clear();
-        caseMap.clear();
-        judgeMap.clear();
-        courtroomMap.clear();
-        schedules.clear();
+        clearInMemoryState();
 
         for (Case c : databaseManager.loadCases()) {
             cases.add(c);
@@ -1099,6 +1132,9 @@ public class CourtManager {
     }
 
     public int[] getDatabaseMenuCounts() {
+        if (!databaseManager.isConnected()) {
+            return null;
+        }
         return databaseManager.getMenuCounts();
     }
 }

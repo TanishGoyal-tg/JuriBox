@@ -59,17 +59,26 @@ public class CourtSimulation {
             roomThread.start();
         }
 
-        // Producer thread feeds scheduled cases into each courtroom's guarded docket queue (wait/notifyAll)
+        // Producer thread feeds scheduled cases in round-robin order so courtrooms begin concurrently
         Thread clerkProducer = new Thread(() -> {
             try {
                 Thread.sleep(Math.max(20, slotDelayMs / 4L));
-                for (Courtroom cr : courtrooms) {
-                    CaseDocketQueue<Schedule> q = queueMap.get(cr.getCourtroomId());
-                    for (Schedule s : sortedSchedulesMap.get(cr.getCourtroomId())) {
-                        q.produce(s);
+                int round = 0;
+                boolean remaining;
+                do {
+                    remaining = false;
+                    for (Courtroom cr : courtrooms) {
+                        List<Schedule> roomList = sortedSchedulesMap.get(cr.getCourtroomId());
+                        if (round < roomList.size()) {
+                            queueMap.get(cr.getCourtroomId()).produce(roomList.get(round));
+                            remaining = true;
+                        }
+                    }
+                    round++;
+                    if (remaining) {
                         Thread.sleep(Math.max(10, slotDelayMs / 6L));
                     }
-                }
+                } while (remaining);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -77,20 +86,18 @@ public class CourtSimulation {
         activeThreads.add(clerkProducer);
         clerkProducer.start();
 
-        // Daemon monitor thread tracks live Thread.State transitions without blocking JVM shutdown
-        final boolean[] monitoring = {true};
+        // Daemon monitor thread tracks live Thread.State transitions using a volatile flag
+        final MonitorFlag monitorState = new MonitorFlag();
         Thread daemonMonitor = new Thread(() -> {
             try {
-                while (monitoring[0]) {
+                while (monitorState.active) {
                     Thread.sleep(Math.max(80, slotDelayMs));
-                    if (!monitoring[0]) break;
+                    if (!monitorState.active) break;
                     StringBuilder states = new StringBuilder("\u001B[90m  [DAEMON MONITOR] ");
                     for (Thread t : activeThreads) {
                         states.append(t.getName()).append("=").append(t.getState()).append(" ");
                     }
-                    synchronized (System.out) {
-                        System.out.println(states.append(R));
-                    }
+                    synchronizedPrint(states.append(R).toString());
                 }
             } catch (InterruptedException ignored) {
             }
@@ -106,9 +113,7 @@ public class CourtSimulation {
                         while (System.in.available() > 0) {
                             System.in.read();
                         }
-                        synchronized (System.out) {
-                            System.out.println("\u001B[91m[SIMULATION] Early adjournment requested — interrupting worker threads..." + R);
-                        }
+                        synchronizedPrint("\u001B[91m[SIMULATION] Early adjournment requested — interrupting worker threads..." + R);
                         for (Thread active : activeThreads) {
                             active.interrupt();
                         }
@@ -121,12 +126,12 @@ public class CourtSimulation {
                 } catch (InterruptedException e) {
                     System.out.println("\u001B[91m[SIMULATION INTERRUPTED]" + R);
                     Thread.currentThread().interrupt();
-                    monitoring[0] = false;
+                    monitorState.active = false;
                     return;
                 }
             }
         }
-        monitoring[0] = false;
+        monitorState.active = false;
         daemonMonitor.interrupt();
 
         System.out.println("\n" + bar);
@@ -219,10 +224,18 @@ public class CourtSimulation {
         }
 
         private void log(String msg) {
-            synchronized (System.out) {
-                System.out.println(msg);
-            }
+            synchronizedPrint(msg);
         }
+    }
+
+    private static void synchronizedPrint(String msg) {
+        synchronized (System.out) {
+            System.out.println(msg);
+        }
+    }
+
+    private static final class MonitorFlag {
+        volatile boolean active = true;
     }
 
     public static class CaseDocketQueue<T> {
@@ -234,6 +247,7 @@ public class CourtSimulation {
         }
 
         public synchronized void produce(T item) throws InterruptedException {
+            Objects.requireNonNull(item, "Docket item cannot be null.");
             while (queue.size() >= capacity) {
                 wait();
             }

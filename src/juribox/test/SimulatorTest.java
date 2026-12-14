@@ -289,6 +289,45 @@ public class SimulatorTest {
             throw new RuntimeException("StreamTokenizer test failed: " + e.getMessage(), e);
         }
 
+        // 20. Test Optimization Invariants (Non-throwing Conflict Check, Encapsulation, Null Guards)
+        System.out.println("[TEST 20] Testing non-throwing conflict check, unmodifiable views, and invariants...");
+        ConflictChecker checker = new ConflictChecker();
+        Judge civilJudge = cm.getAllJudges().get(0);
+        Courtroom stdRoom = cm.getAllCourtrooms().get(0);
+        Case crimCase = cm.getAllCases().stream()
+                .filter(c -> c.getCaseType() == CaseType.CRIMINAL && c.requiresHighSecurity())
+                .findFirst()
+                .orElseThrow();
+        assert !checker.isAssignmentValid(crimCase, civilJudge, stdRoom, day1, 1, 1,
+                cm.getDailySchedule(day1), null, CourtManager.MAX_DAILY_SLOTS)
+                : "isAssignmentValid should return false on specialization/security violation without throwing";
+
+        boolean immutableSlotsEnforced = false;
+        try {
+            civilJudge.getAvailableSlotsForDate(day1).add(99);
+        } catch (UnsupportedOperationException e) {
+            immutableSlotsEnforced = true;
+        }
+        assert immutableSlotsEnforced : "Judge slot sets must be unmodifiable";
+
+        boolean scheduleValidationEnforced = false;
+        try {
+            Schedule temp = new Schedule("SCH-999", "C101", "J01", "CR01", day1, 1, 1);
+            temp.setStartSlot(0);
+        } catch (IllegalArgumentException e) {
+            scheduleValidationEnforced = true;
+        }
+        assert scheduleValidationEnforced : "Schedule setters should reject non-positive slots";
+
+        boolean nullSearchHandled = false;
+        try {
+            cm.searchCase(null);
+        } catch (juribox.exception.CourtSchedulingException.EntityNotFoundException e) {
+            nullSearchHandled = true;
+        }
+        assert nullSearchHandled : "Null caseId search should throw EntityNotFoundException";
+        System.out.println("-> PASSED: Non-throwing conflict check, immutability, and invariant guards verified.\n");
+
         // Clean up test directory files
         File[] testFiles = testDir.listFiles();
         if (testFiles != null) {
