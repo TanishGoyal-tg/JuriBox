@@ -128,10 +128,11 @@ public final class DatabaseManager {
 
         try (Connection conn = getConnection();
                 Statement stmt = conn.createStatement()) {
-            stmt.execute(createCasesSql);
-            stmt.execute(createJudgesSql);
-            stmt.execute(createCourtroomsSql);
-            stmt.execute(createSchedulesSql);
+            stmt.addBatch(createCasesSql);
+            stmt.addBatch(createJudgesSql);
+            stmt.addBatch(createCourtroomsSql);
+            stmt.addBatch(createSchedulesSql);
+            stmt.executeBatch();
         } catch (SQLException e) {
             dbReachable = false;
             System.err.println("[JDBC NOTICE] MySQL connection pending (" + e.getMessage() + ")");
@@ -145,52 +146,54 @@ public final class DatabaseManager {
         }
     }
 
-    private void saveCase(Connection conn, Case c) throws SQLException {
-        String sql;
+    private static String getCaseReplaceSql(Case c) {
         if (c instanceof CivilCase) {
-            sql = "REPLACE INTO cases (" +
+            return "REPLACE INTO cases (" +
                     "case_id, title, case_type, priority, duration_slots, required_specialization, " +
                     "status, assigned_schedule_id, dispute_amount, mediation_attempted" +
                     ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
         } else if (c instanceof CriminalCase) {
-            sql = "REPLACE INTO cases (" +
+            return "REPLACE INTO cases (" +
                     "case_id, title, case_type, priority, duration_slots, required_specialization, " +
                     "status, assigned_schedule_id, in_custody, violent_offense" +
                     ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
-        } else { // PropertyCase
-            sql = "REPLACE INTO cases (" +
-                    "case_id, title, case_type, priority, duration_slots, required_specialization, " +
-                    "status, assigned_schedule_id, property_location, injunction_requested" +
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
         }
+        return "REPLACE INTO cases (" +
+                "case_id, title, case_type, priority, duration_slots, required_specialization, " +
+                "status, assigned_schedule_id, property_location, injunction_requested" +
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+    }
 
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+    private static void bindCaseParams(PreparedStatement ps, Case c) throws SQLException {
+        // Common Case attributes (Slots 1 - 8)
+        ps.setString(1, c.getCaseId());
+        ps.setString(2, c.getTitle());
+        ps.setString(3, c.getCaseType().name());
+        ps.setString(4, c.getPriority().name());
+        ps.setInt(5, c.getDurationSlots());
+        ps.setString(6, c.getRequiredSpecialization().name());
+        ps.setString(7, c.getStatus().name());
+        ps.setString(8, c.getAssignedScheduleId());
 
-            // Common Case attributes (Slots 1 - 8)
-            ps.setString(1, c.getCaseId());
-            ps.setString(2, c.getTitle());
-            ps.setString(3, c.getCaseType().name());
-            ps.setString(4, c.getPriority().name());
-            ps.setInt(5, c.getDurationSlots());
-            ps.setString(6, c.getRequiredSpecialization().name());
-            ps.setString(7, c.getStatus().name());
-            ps.setString(8, c.getAssignedScheduleId());
+        // Type-specific attributes (Slots 9 & 10)
+        if (c instanceof CivilCase) {
+            CivilCase civil = (CivilCase) c;
+            ps.setDouble(9, civil.getDisputeAmount());
+            ps.setInt(10, civil.isMediationAttempted() ? 1 : 0);
+        } else if (c instanceof CriminalCase) {
+            CriminalCase crim = (CriminalCase) c;
+            ps.setInt(9, crim.isInCustody() ? 1 : 0);
+            ps.setInt(10, crim.isViolentOffense() ? 1 : 0);
+        } else if (c instanceof PropertyCase) {
+            PropertyCase prop = (PropertyCase) c;
+            ps.setString(9, prop.getPropertyLocation());
+            ps.setInt(10, prop.isInjunctionRequested() ? 1 : 0);
+        }
+    }
 
-            // Type-specific attributes (Slots 9 & 10)
-            if (c instanceof CivilCase) {
-                CivilCase civil = (CivilCase) c;
-                ps.setDouble(9, civil.getDisputeAmount());
-                ps.setInt(10, civil.isMediationAttempted() ? 1 : 0);
-            } else if (c instanceof CriminalCase) {
-                CriminalCase crim = (CriminalCase) c;
-                ps.setInt(9, crim.isInCustody() ? 1 : 0);
-                ps.setInt(10, crim.isViolentOffense() ? 1 : 0);
-            } else if (c instanceof PropertyCase) {
-                PropertyCase prop = (PropertyCase) c;
-                ps.setString(9, prop.getPropertyLocation());
-                ps.setInt(10, prop.isInjunctionRequested() ? 1 : 0);
-            }
-
+    private void saveCase(Connection conn, Case c) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(getCaseReplaceSql(c))) {
+            bindCaseParams(ps, c);
             ps.executeUpdate();
         }
     }
@@ -201,12 +204,18 @@ public final class DatabaseManager {
         }
     }
 
+    private static final String JUDGE_REPLACE_SQL =
+            "REPLACE INTO judges (judge_id, name, specialization) VALUES (?, ?, ?);";
+
+    private static void bindJudgeParams(PreparedStatement ps, Judge judge) throws SQLException {
+        ps.setString(1, judge.getJudgeId());
+        ps.setString(2, judge.getName());
+        ps.setString(3, judge.getSpecialization().name());
+    }
+
     private void saveJudge(Connection conn, Judge judge) throws SQLException {
-        String sql = "REPLACE INTO judges (judge_id, name, specialization) VALUES (?, ?, ?);";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, judge.getJudgeId());
-            ps.setString(2, judge.getName());
-            ps.setString(3, judge.getSpecialization().name());
+        try (PreparedStatement ps = conn.prepareStatement(JUDGE_REPLACE_SQL)) {
+            bindJudgeParams(ps, judge);
             ps.executeUpdate();
         }
     }
@@ -217,12 +226,18 @@ public final class DatabaseManager {
         }
     }
 
+    private static final String COURTROOM_REPLACE_SQL =
+            "REPLACE INTO courtrooms (courtroom_id, room_name, high_security) VALUES (?, ?, ?);";
+
+    private static void bindCourtroomParams(PreparedStatement ps, Courtroom cr) throws SQLException {
+        ps.setString(1, cr.getCourtroomId());
+        ps.setString(2, cr.getRoomName());
+        ps.setInt(3, cr.isHighSecurity() ? 1 : 0);
+    }
+
     private void saveCourtroom(Connection conn, Courtroom cr) throws SQLException {
-        String sql = "REPLACE INTO courtrooms (courtroom_id, room_name, high_security) VALUES (?, ?, ?);";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, cr.getCourtroomId());
-            ps.setString(2, cr.getRoomName());
-            ps.setInt(3, cr.isHighSecurity() ? 1 : 0);
+        try (PreparedStatement ps = conn.prepareStatement(COURTROOM_REPLACE_SQL)) {
+            bindCourtroomParams(ps, cr);
             ps.executeUpdate();
         }
     }
@@ -233,18 +248,23 @@ public final class DatabaseManager {
         }
     }
 
+    private static final String SCHEDULE_REPLACE_SQL =
+            "REPLACE INTO schedules (schedule_id, case_id, judge_id, courtroom_id, hearing_date, start_slot, duration_slots) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?);";
+
+    private static void bindScheduleParams(PreparedStatement ps, Schedule s) throws SQLException {
+        ps.setString(1, s.getScheduleId());
+        ps.setString(2, s.getCaseId());
+        ps.setString(3, s.getJudgeId());
+        ps.setString(4, s.getCourtroomId());
+        ps.setString(5, s.getDate());
+        ps.setInt(6, s.getStartSlot());
+        ps.setInt(7, s.getDurationSlots());
+    }
+
     private void saveSchedule(Connection conn, Schedule s) throws SQLException {
-        String sql = "REPLACE INTO schedules (schedule_id, case_id, judge_id, courtroom_id, hearing_date, start_slot, duration_slots) "
-                +
-                "VALUES (?, ?, ?, ?, ?, ?, ?);";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, s.getScheduleId());
-            ps.setString(2, s.getCaseId());
-            ps.setString(3, s.getJudgeId());
-            ps.setString(4, s.getCourtroomId());
-            ps.setString(5, s.getDate());
-            ps.setInt(6, s.getStartSlot());
-            ps.setInt(7, s.getDurationSlots());
+        try (PreparedStatement ps = conn.prepareStatement(SCHEDULE_REPLACE_SQL)) {
+            bindScheduleParams(ps, s);
             ps.executeUpdate();
         }
     }
@@ -401,14 +421,10 @@ public final class DatabaseManager {
         try (Connection conn = getConnection()) {
             conn.setAutoCommit(false);
             try {
-                for (Judge j : judges)
-                    saveJudge(conn, j);
-                for (Courtroom cr : courtrooms)
-                    saveCourtroom(conn, cr);
-                for (Case c : cases)
-                    saveCase(conn, c);
-                for (Schedule s : schedules)
-                    saveSchedule(conn, s);
+                saveJudgesBatch(conn, judges);
+                saveCourtroomsBatch(conn, courtrooms);
+                saveCasesBatch(conn, cases);
+                saveSchedulesBatch(conn, schedules);
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
@@ -416,6 +432,56 @@ public final class DatabaseManager {
             } finally {
                 conn.setAutoCommit(true);
             }
+        }
+    }
+
+    private void saveJudgesBatch(Connection conn, Collection<Judge> judges) throws SQLException {
+        if (judges.isEmpty()) return;
+        try (PreparedStatement ps = conn.prepareStatement(JUDGE_REPLACE_SQL)) {
+            for (Judge j : judges) {
+                bindJudgeParams(ps, j);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    private void saveCourtroomsBatch(Connection conn, Collection<Courtroom> courtrooms) throws SQLException {
+        if (courtrooms.isEmpty()) return;
+        try (PreparedStatement ps = conn.prepareStatement(COURTROOM_REPLACE_SQL)) {
+            for (Courtroom cr : courtrooms) {
+                bindCourtroomParams(ps, cr);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    private void saveCasesBatch(Connection conn, List<Case> cases) throws SQLException {
+        if (cases.isEmpty()) return;
+        Map<String, List<Case>> casesBySql = new LinkedHashMap<>();
+        for (Case c : cases) {
+            casesBySql.computeIfAbsent(getCaseReplaceSql(c), k -> new ArrayList<>()).add(c);
+        }
+        for (Map.Entry<String, List<Case>> entry : casesBySql.entrySet()) {
+            try (PreparedStatement ps = conn.prepareStatement(entry.getKey())) {
+                for (Case c : entry.getValue()) {
+                    bindCaseParams(ps, c);
+                    ps.addBatch();
+                }
+                ps.executeBatch();
+            }
+        }
+    }
+
+    private void saveSchedulesBatch(Connection conn, List<Schedule> schedules) throws SQLException {
+        if (schedules.isEmpty()) return;
+        try (PreparedStatement ps = conn.prepareStatement(SCHEDULE_REPLACE_SQL)) {
+            for (Schedule s : schedules) {
+                bindScheduleParams(ps, s);
+                ps.addBatch();
+            }
+            ps.executeBatch();
         }
     }
 
@@ -443,6 +509,7 @@ public final class DatabaseManager {
                 };
             }
         } catch (SQLException ignored) {
+            dbReachable = false;
         }
         return null;
     }
