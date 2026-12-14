@@ -29,7 +29,6 @@ public abstract class Case implements Comparable<Case> {
         if (durationSlots <= 0) {
             throw new IllegalArgumentException("Duration must be at least 1 time slot.");
         }
-        // Normalize case ID and enforce required domain invariants
         this.caseId = caseId.trim().toUpperCase();
         this.title = title.trim();
         this.caseType = Objects.requireNonNull(caseType, "Case type cannot be null.");

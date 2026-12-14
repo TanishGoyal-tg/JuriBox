@@ -30,7 +30,6 @@ public final class DatabaseManager {
             dir.mkdirs();
         }
 
-        // Load JDBC connection settings from environment or db.properties
         Properties props = loadOrCreateProperties(new File(dir, "db.properties"));
         this.dbUrl = resolveSetting("JURIBOX_DB_URL", props, "db.url", DEFAULT_DB_URL);
         this.dbUser = resolveSetting("JURIBOX_DB_USER", props, "db.user", DEFAULT_DB_USER);

@@ -26,7 +26,6 @@ public class CourtSimulation {
         System.out.printf(C + "| \u001B[90m%-78s" + R + C + " |\n", "Each Courtroom is running concurrently on its own independent Java Thread");
         System.out.println(bar + "\n");
 
-        // Group scheduled hearings by courtroom before launching worker threads
         Map<String, List<Schedule>> roomSchedulesMap = new HashMap<>();
         for (Courtroom cr : courtrooms) {
             roomSchedulesMap.put(cr.getCourtroomId(), new ArrayList<>());

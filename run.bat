@@ -33,7 +33,6 @@ if %COMPILE_STATUS% neq 0 (
     exit /b %COMPILE_STATUS%
 )
 
-REM Supports --test flag to run SimulatorTest integration suite
 if /I "%~1"=="--test" (
     echo [2/2] Running JuriBox integration test suite...
     echo.

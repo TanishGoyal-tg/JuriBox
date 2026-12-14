@@ -36,7 +36,6 @@ if [ $COMPILE_STATUS -ne 0 ]; then
     exit $COMPILE_STATUS
 fi
 
-# Support --test flag to run SimulatorTest integration suite
 if [ "$1" = "--test" ]; then
     echo "[2/2] Running JuriBox integration test suite..."
     echo ""

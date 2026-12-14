@@ -24,7 +24,6 @@ public class SimulatorTest {
         }
 
         CourtManager cm = new CourtManager("test_data");
-        // Retrieve dynamically generated non-Sunday court dates for test fixtures
         List<String> dates = cm.getCourtDates();
         assert dates.size() == 3 : "Expected 3 default court dates";
         String day1 = dates.get(0);
