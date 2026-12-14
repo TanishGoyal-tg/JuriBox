@@ -393,6 +393,24 @@ public final class DatabaseManager {
         }
     }
 
+    public void deleteJudge(String judgeId) throws SQLException {
+        String sql = "DELETE FROM judges WHERE judge_id = ?;";
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, judgeId);
+            ps.executeUpdate();
+        }
+    }
+
+    public void deleteCourtroom(String courtroomId) throws SQLException {
+        String sql = "DELETE FROM courtrooms WHERE courtroom_id = ?;";
+        try (Connection conn = getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, courtroomId);
+            ps.executeUpdate();
+        }
+    }
+
     public void deleteCase(String caseId) throws SQLException {
         String deleteSchedSql = "DELETE FROM schedules WHERE case_id = ?;";
         String deleteCaseSql = "DELETE FROM cases WHERE case_id = ?;";

@@ -161,6 +161,9 @@ public class CourtManager {
         if (c.getStatus() == CaseStatus.CANCELLED) {
             throw new IllegalStateException("Cancelled case " + c.getCaseId() + " cannot be marked completed.");
         }
+        if (c.getStatus() == CaseStatus.PENDING) {
+            throw new IllegalStateException("Pending case " + c.getCaseId() + " must be scheduled before marking completed.");
+        }
         c.setStatus(CaseStatus.COMPLETED);
         trySyncCase(c);
         recordActivity(c.getCaseId(), "Marked hearing COMPLETED");
@@ -282,6 +285,41 @@ public class CourtManager {
         return j;
     }
 
+    public void updateJudgeDetails(String judgeId, String newName, CaseType newSpecialization)
+            throws EntityNotFoundException {
+        Judge j = searchJudge(judgeId);
+        if (newSpecialization != null && newSpecialization != j.getSpecialization()
+                && !j.getAssignedScheduleIds().isEmpty()) {
+            throw new IllegalStateException(
+                    "Cannot change specialization of Judge " + j.getJudgeId() + " while assigned to active schedule(s).");
+        }
+        if (newName != null && !newName.trim().isEmpty()) {
+            j.setName(newName.trim());
+        }
+        if (newSpecialization != null) {
+            j.setSpecialization(newSpecialization);
+        }
+        trySyncJudge(j);
+        recordActivity(j.getJudgeId(), "Updated Judge details -> " + j.getName()
+                + " (" + j.getSpecialization().getDisplayName() + ")");
+    }
+
+    public void deleteJudge(String judgeId) throws EntityNotFoundException {
+        Judge j = searchJudge(judgeId);
+        if (!j.getAssignedScheduleIds().isEmpty()) {
+            throw new IllegalStateException(
+                    "Cannot delete Judge " + j.getJudgeId() + " while assigned to active schedule(s).");
+        }
+        judgeMap.remove(j.getJudgeId());
+        if (autoSyncDb && databaseManager.isConnected()) {
+            try {
+                databaseManager.deleteJudge(j.getJudgeId());
+            } catch (SQLException ignored) {
+            }
+        }
+        recordActivity(j.getJudgeId(), "Deleted Judge " + j.getName());
+    }
+
     public void addCourtroom(Courtroom courtroom) throws DuplicateEntityException {
         Objects.requireNonNull(courtroom, "Courtroom cannot be null.");
         if (courtroomMap.containsKey(courtroom.getCourtroomId())) {
@@ -309,6 +347,55 @@ public class CourtManager {
             throw new EntityNotFoundException("Courtroom with ID '" + courtroomId + "' not found.");
         }
         return cr;
+    }
+
+    public void updateCourtroomDetails(String courtroomId, String newRoomName, Boolean newHighSecurity)
+            throws EntityNotFoundException {
+        Courtroom cr = searchCourtroom(courtroomId);
+        if (Boolean.FALSE.equals(newHighSecurity) && cr.isHighSecurity()) {
+            for (Schedule s : schedules) {
+                if (s.getCourtroomId().equals(cr.getCourtroomId())) {
+                    Case assigned = caseMap.get(s.getCaseId());
+                    if (assigned != null && assigned.requiresHighSecurity()) {
+                        throw new IllegalStateException(
+                                "Cannot downgrade security of Courtroom " + cr.getCourtroomId()
+                                        + " while assigned to high-security case " + assigned.getCaseId() + ".");
+                    }
+                }
+            }
+        }
+        if (newRoomName != null && !newRoomName.trim().isEmpty()) {
+            cr.setRoomName(newRoomName.trim());
+        }
+        if (newHighSecurity != null) {
+            cr.setHighSecurity(newHighSecurity);
+        }
+        trySyncCourtroom(cr);
+        recordActivity(cr.getCourtroomId(), "Updated Courtroom -> " + cr.getRoomName()
+                + (cr.isHighSecurity() ? " (High Security)" : " (Standard)"));
+    }
+
+    public void deleteCourtroom(String courtroomId) throws EntityNotFoundException {
+        Courtroom cr = searchCourtroom(courtroomId);
+        if (!cr.getAssignedScheduleIds().isEmpty()) {
+            throw new IllegalStateException(
+                    "Cannot delete Courtroom " + cr.getCourtroomId() + " while assigned to active schedule(s).");
+        }
+        courtroomMap.remove(cr.getCourtroomId());
+        if (autoSyncDb && databaseManager.isConnected()) {
+            try {
+                databaseManager.deleteCourtroom(cr.getCourtroomId());
+            } catch (SQLException ignored) {
+            }
+        }
+        recordActivity(cr.getCourtroomId(), "Deleted Courtroom " + cr.getRoomName());
+    }
+
+    public Schedule getScheduleForCase(String caseId) {
+        if (caseId == null || caseId.trim().isEmpty()) {
+            return null;
+        }
+        return scheduleByCaseMap.get(caseId.trim().toUpperCase());
     }
 
     // --- Scheduling Operations ---
