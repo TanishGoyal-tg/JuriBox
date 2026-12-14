@@ -15,6 +15,7 @@ public class PageResult<T> {
     private final int totalPages;
 
     public PageResult(List<T> items, int pageNumber, int pageSize, long totalItems) {
+        // Clamp pageNumber within [1, totalPages] and wrap items as unmodifiable
         this.items = Collections.unmodifiableList(items);
         this.pageSize = Math.max(1, pageSize);
         this.totalItems = Math.max(0, totalItems);

@@ -30,6 +30,7 @@ public class CourtManager {
     private final Map<String, Courtroom> courtroomMap;
     private final List<Schedule> schedules;
     private final List<String> courtDates;
+    // Track recent audit log entries and per-entity last actions
     private final Deque<String> recentActivityLog;
     private final Map<String, String> lastActionByEntity;
     private boolean autoSyncDb = true;

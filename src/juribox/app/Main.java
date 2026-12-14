@@ -30,6 +30,7 @@ public class Main {
             System.out.println(Y + "[JDBC OFFLINE] Running with local file/CSV persistence." + R);
         }
 
+        // Startup mode options: demo seed, persisted storage, or empty state
         System.out.println(BC + "Startup Data Source: 1. Load Demo Data  |  2. Load Saved (MySQL/CSV)  |  3. Empty" + R);
         System.out.print(BC + "> Choose startup mode (1-3, default 1): " + R);
         if (!scanner.hasNextLine()) return;

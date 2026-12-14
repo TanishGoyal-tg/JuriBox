@@ -30,6 +30,7 @@ public class Scheduler {
                                               List<Schedule> existingSchedules,
                                               List<String> courtDates,
                                               int maxDailySlots) {
+        // Default to urgency-first ordering when no explicit strategy is supplied
         return schedulePendingCases(cases, judgeMap, courtroomMap, existingSchedules, courtDates,
                 maxDailySlots, new SchedulingStrategy.UrgencyFirstStrategy());
     }

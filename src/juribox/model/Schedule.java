@@ -35,6 +35,7 @@ public class Schedule implements Comparable<Schedule> {
             throw new IllegalArgumentException("Slots must be positive integers.");
         }
 
+        // Normalize identifiers to uppercase for consistent map lookups
         this.scheduleId = scheduleId.trim().toUpperCase();
         this.caseId = caseId.trim().toUpperCase();
         this.judgeId = judgeId.trim().toUpperCase();

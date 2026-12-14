@@ -38,6 +38,7 @@ public interface SchedulingStrategy {
 
         @Override
         public Comparator<Case> getCaseComparator() {
+            // Break duration ties using natural Case urgency ordering
             return Comparator.comparingInt(Case::getDurationSlots)
                     .thenComparing(Comparator.naturalOrder());
         }

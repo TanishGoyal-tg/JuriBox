@@ -23,6 +23,7 @@ public class ConflictChecker {
         List<String> conflicts = new ArrayList<>();
 
         // 1. Check double bookings (same date and overlapping slots)
+        // Compare each schedule pair once to detect judge and courtroom overlaps
         for (int i = 0; i < schedules.size(); i++) {
             Schedule s1 = schedules.get(i);
 
