@@ -22,36 +22,27 @@ public class ConflictChecker {
                                          int maxDailySlots) {
         List<String> conflicts = new ArrayList<>();
 
-        // 1. Group schedules by date to check double bookings only within the same day
-        Map<String, List<Schedule>> schedulesByDate = new HashMap<>();
-        for (Schedule s : schedules) {
-            String dateKey = s.getDate().toUpperCase();
-            schedulesByDate.computeIfAbsent(dateKey, k -> new ArrayList<>()).add(s);
-        }
+        // 1. Check double bookings (same date and overlapping slots)
+        for (int i = 0; i < schedules.size(); i++) {
+            Schedule s1 = schedules.get(i);
 
-        for (List<Schedule> daySchedules : schedulesByDate.values()) {
-            for (int i = 0; i < daySchedules.size(); i++) {
-                Schedule s1 = daySchedules.get(i);
-                for (int j = i + 1; j < daySchedules.size(); j++) {
-                    Schedule s2 = daySchedules.get(j);
-                    if (s1.overlapsWith(s2)) {
-                        if (s1.getJudgeId().equalsIgnoreCase(s2.getJudgeId())) {
-                            conflicts.add(String.format("Judge Double-Booking: Judge %s on %s between Case %s (%s) and Case %s (%s)",
-                                    s1.getJudgeId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
-                                    s2.getCaseId(), s2.getSlotRangeDescription()));
-                        }
-                        if (s1.getCourtroomId().equalsIgnoreCase(s2.getCourtroomId())) {
-                            conflicts.add(String.format("Courtroom Double-Booking: Room %s on %s between Case %s (%s) and Case %s (%s)",
-                                    s1.getCourtroomId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
-                                    s2.getCaseId(), s2.getSlotRangeDescription()));
-                        }
+            for (int j = i + 1; j < schedules.size(); j++) {
+                Schedule s2 = schedules.get(j);
+                if (s1.getDate().equalsIgnoreCase(s2.getDate()) && s1.overlapsWith(s2)) {
+                    if (s1.getJudgeId().equalsIgnoreCase(s2.getJudgeId())) {
+                        conflicts.add(String.format("Judge Double-Booking: Judge %s on %s between Case %s (%s) and Case %s (%s)",
+                                s1.getJudgeId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
+                                s2.getCaseId(), s2.getSlotRangeDescription()));
+                    }
+                    if (s1.getCourtroomId().equalsIgnoreCase(s2.getCourtroomId())) {
+                        conflicts.add(String.format("Courtroom Double-Booking: Room %s on %s between Case %s (%s) and Case %s (%s)",
+                                s1.getCourtroomId(), s1.getDate(), s1.getCaseId(), s1.getSlotRangeDescription(),
+                                s2.getCaseId(), s2.getSlotRangeDescription()));
                     }
                 }
             }
-        }
 
-        // 2. Check individual schedule constraints
-        for (Schedule s1 : schedules) {
+            // 2. Check individual schedule constraints
             Case c = caseMap.get(s1.getCaseId());
             Judge judge = judgeMap.get(s1.getJudgeId());
             Courtroom room = courtroomMap.get(s1.getCourtroomId());
@@ -98,7 +89,7 @@ public class ConflictChecker {
      */
     public boolean isAssignmentValid(Case c, Judge judge, Courtroom courtroom,
                                      String date, int startSlot, int duration,
-                                     Collection<Schedule> existingSchedules, String ignoreScheduleId,
+                                     List<Schedule> existingSchedules, String ignoreScheduleId,
                                      int maxDailySlots) {
         return findConflictReason(c, judge, courtroom, date, startSlot, duration,
                 existingSchedules, ignoreScheduleId, maxDailySlots) == null;
@@ -120,7 +111,7 @@ public class ConflictChecker {
 
     private String findConflictReason(Case c, Judge judge, Courtroom courtroom,
                                       String date, int startSlot, int duration,
-                                      Collection<Schedule> existingSchedules, String ignoreScheduleId,
+                                      List<Schedule> existingSchedules, String ignoreScheduleId,
                                       int maxDailySlots) {
         if (c == null || judge == null || courtroom == null || date == null) {
             return "Case, judge, courtroom, and date must not be null.";
