@@ -350,6 +350,26 @@ public class SimulatorTest {
         assert closedReschedBlocked : "Completed case should not be reschedulable";
         System.out.println("-> PASSED: Non-throwing conflict check, immutability, and invariant guards verified.\n");
 
+        // 21. Test Menu Count Aggregation
+        System.out.println("[TEST 21] Testing menu count aggregation...");
+        try {
+            CourtManager countCm = new CourtManager("test_data");
+            countCm.seedDemoData();
+            countCm.schedulePendingCases();
+            int[] menuCounts = countCm.getMenuCounts();
+            assert menuCounts.length == 5 && menuCounts[0] == 6 && menuCounts[1] == 0
+                    && menuCounts[2] == 6 && menuCounts[3] == 3 && menuCounts[4] == 3
+                    : "getMenuCounts should return [6, 0, 6, 3, 3] after full schedule";
+            countCm.completeCase("C101");
+            countCm.cancelCase("C102");
+            int[] updatedCounts = countCm.getMenuCounts();
+            assert updatedCounts[0] == 6 && updatedCounts[1] == 0 && updatedCounts[2] == 4
+                    : "getMenuCounts should exclude completed and cancelled cases from scheduled count";
+            System.out.println("-> PASSED: Menu count aggregation verified.\n");
+        } catch (Exception e) {
+            throw new RuntimeException("Menu count test failed: " + e.getMessage(), e);
+        }
+
         // Clean up test directory files
         File[] testFiles = testDir.listFiles();
         if (testFiles != null) {
