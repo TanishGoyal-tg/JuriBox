@@ -307,6 +307,13 @@ public class CourtManager {
         return cr;
     }
 
+    public Schedule getScheduleForCase(String caseId) {
+        if (caseId == null || caseId.trim().isEmpty()) {
+            return null;
+        }
+        return scheduleByCaseMap.get(caseId.trim().toUpperCase());
+    }
+
     // --- Scheduling Operations ---
 
     public List<Schedule> schedulePendingCases() {

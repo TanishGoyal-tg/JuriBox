@@ -222,10 +222,10 @@ public class Main {
         System.out.println("\n" + B + BC + ">> ALL REGISTERED CASES" + R);
         List<Case> cases = courtManager.getAllCases();
         if (cases.isEmpty()) { System.out.println(D + "No cases registered." + R); return; }
-        String line = C + "+--------+----------------------------+----------+----------+-------+-------------+---------------+" + R;
+        String line = C + "+--------+----------------------------+----------+----------+-------+-------------+--------------------+---------------+" + R;
         System.out.println(line);
-        System.out.printf(C + "| " + B + W + "%-6s " + C + "| " + B + W + "%-26s " + C + "| " + B + W + "%-8s " + C + "| " + B + W + "%-8s " + C + "| " + B + W + "%-5s " + C + "| " + B + W + "%-11s " + C + "| " + B + W + "%-13s " + C + "|" + R + "\n",
-                "ID", "Title", "Type", "Priority", "Slots", "Status", "Schedule");
+        System.out.printf(C + "| " + B + W + "%-6s " + C + "| " + B + W + "%-26s " + C + "| " + B + W + "%-8s " + C + "| " + B + W + "%-8s " + C + "| " + B + W + "%-5s " + C + "| " + B + W + "%-11s " + C + "| " + B + W + "%-18s " + C + "| " + B + W + "%-13s " + C + "|" + R + "\n",
+                "ID", "Title", "Type", "Priority", "Slots", "Status", "Hearing", "Schedule");
         System.out.println(line);
         for (Case c : cases) {
             String title = truncateText(c.getTitle(), 26);
@@ -235,10 +235,15 @@ public class Main {
             else if (c.getStatus() == CaseStatus.SCHEDULED || c.getStatus() == CaseStatus.COMPLETED) sc = G;
             else if (c.getStatus() == CaseStatus.CANCELLED) sc = RD;
             else sc = "\u001B[96m";
+            Schedule assigned = courtManager.getScheduleForCase(c.getCaseId());
+            String hearing = assigned != null
+                    ? assigned.getDate() + " S" + assigned.getStartSlot()
+                            + (assigned.getDurationSlots() > 1 ? "-S" + assigned.getEndSlot() : "")
+                    : "-";
             String sched = c.getAssignedScheduleId() != null ? c.getAssignedScheduleId() : "-";
-            System.out.printf(C + "| " + B + W + "%-6s " + C + "| " + R + "%-26s " + C + "| " + R + "%-8s " + C + "| " + pc + "%-8s " + C + "| " + R + "%-5d " + C + "| " + sc + "%-11s " + C + "| " + (sched.equals("-") ? D : BC) + "%-13s " + C + "|" + R + "\n",
+            System.out.printf(C + "| " + B + W + "%-6s " + C + "| " + R + "%-26s " + C + "| " + R + "%-8s " + C + "| " + pc + "%-8s " + C + "| " + R + "%-5d " + C + "| " + sc + "%-11s " + C + "| " + (hearing.equals("-") ? D : R) + "%-18s " + C + "| " + (sched.equals("-") ? D : BC) + "%-13s " + C + "|" + R + "\n",
                     c.getCaseId(), title, c.getCaseType().getDisplayName(), c.getPriority().getDisplayName(),
-                    c.getDurationSlots(), c.getStatus().name(), sched);
+                    c.getDurationSlots(), c.getStatus().name(), hearing, sched);
         }
         System.out.println(line);
     }
@@ -320,13 +325,21 @@ public class Main {
     private static void handleReschedule() throws EntityNotFoundException, CourtSchedulingException {
         String defaultDate = courtManager.getDefaultCourtDate();
         System.out.print(BC + "> Enter Case ID to reschedule: " + R);
-        String caseId = scanner.nextLine().trim().toUpperCase();
+        String caseId = requireNonEmptyInput(scanner.nextLine(), "Case ID").toUpperCase();
         System.out.println(D + "  Available court dates: " + String.join(", ", courtManager.getCourtDates()) + R);
         System.out.print(BC + "> Enter Target Date (YYYY-MM-DD, default " + defaultDate + "): " + R);
         String date = scanner.nextLine().trim();
         if (date.isEmpty()) date = defaultDate;
         System.out.print(BC + "> Enter New Start Slot (1-" + CourtManager.MAX_DAILY_SLOTS + "): " + R);
-        Schedule updated = courtManager.rescheduleCase(caseId, date, Integer.parseInt(scanner.nextLine().trim()), null, null);
+        int startSlot = Integer.parseInt(scanner.nextLine().trim());
+        System.out.print(BC + "> Target Judge ID (blank to keep current): " + R);
+        String targetJudge = scanner.nextLine().trim().toUpperCase();
+        System.out.print(BC + "> Target Courtroom ID (blank to keep current): " + R);
+        String targetRoom = scanner.nextLine().trim().toUpperCase();
+        Schedule updated = courtManager.rescheduleCase(
+                caseId, date, startSlot,
+                targetJudge.isEmpty() ? null : targetJudge,
+                targetRoom.isEmpty() ? null : targetRoom);
         System.out.println(G + "[OK] Case rescheduled: " + updated + R);
     }
 
