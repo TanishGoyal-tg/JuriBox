@@ -350,6 +350,56 @@ public class SimulatorTest {
         assert closedReschedBlocked : "Completed case should not be reschedulable";
         System.out.println("-> PASSED: Non-throwing conflict check, immutability, and invariant guards verified.\n");
 
+        // 21. Test Pending Completion Guard & Judge/Courtroom Update/Delete CRUD
+        System.out.println("[TEST 21] Testing pending completion guard and Judge/Courtroom CRUD...");
+        try {
+            CourtManager resCm = new CourtManager("test_data");
+            resCm.seedDemoData();
+            boolean pendingCompleteBlocked = false;
+            try {
+                resCm.completeCase("C101");
+            } catch (IllegalStateException expected) {
+                pendingCompleteBlocked = true;
+            }
+            assert pendingCompleteBlocked : "Unscheduled PENDING case should not be markable as COMPLETED";
+
+            resCm.addJudge(new Judge("J09", "Hon. Temp Judge", CaseType.CIVIL));
+            resCm.addCourtroom(new Courtroom("CR09", "Temp Bench", false));
+            resCm.updateJudgeDetails("J09", "Hon. Updated Judge", CaseType.PROPERTY);
+            assert resCm.searchJudge("J09").getName().equals("Hon. Updated Judge")
+                    && resCm.searchJudge("J09").getSpecialization() == CaseType.PROPERTY
+                    : "Unassigned judge details should update";
+            resCm.updateCourtroomDetails("CR09", "Updated High-Sec Bench", true);
+            assert resCm.searchCourtroom("CR09").getRoomName().equals("Updated High-Sec Bench")
+                    && resCm.searchCourtroom("CR09").isHighSecurity()
+                    : "Unassigned courtroom details should update";
+
+            resCm.schedulePendingCases();
+            boolean activeJudgeDeleteBlocked = false;
+            try {
+                resCm.deleteJudge("J01");
+            } catch (IllegalStateException expected) {
+                activeJudgeDeleteBlocked = true;
+            }
+            assert activeJudgeDeleteBlocked : "Assigned judge should not be deletable";
+
+            boolean activeRoomDowngradeBlocked = false;
+            try {
+                resCm.updateCourtroomDetails("CR02", null, false);
+            } catch (IllegalStateException expected) {
+                activeRoomDowngradeBlocked = true;
+            }
+            assert activeRoomDowngradeBlocked : "High-security courtroom assigned to violent criminal case should not downgrade";
+
+            resCm.deleteJudge("J09");
+            resCm.deleteCourtroom("CR09");
+            assert resCm.getAllJudges().size() == 3 : "Unassigned judge J09 should be deleted";
+            assert resCm.getAllCourtrooms().size() == 3 : "Unassigned courtroom CR09 should be deleted";
+            System.out.println("-> PASSED: Pending completion guard and Judge/Courtroom CRUD verified.\n");
+        } catch (Exception e) {
+            throw new RuntimeException("Resource CRUD test failed: " + e.getMessage(), e);
+        }
+
         // Clean up test directory files
         File[] testFiles = testDir.listFiles();
         if (testFiles != null) {
