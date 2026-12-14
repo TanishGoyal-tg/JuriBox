@@ -18,11 +18,17 @@ public class Schedule implements Comparable<Schedule> {
                     String date, int startSlot, int durationSlots) {
         this.scheduleId = requireNonBlankUpper(scheduleId, "Schedule ID");
         this.caseId = requireNonBlankUpper(caseId, "Case ID");
-        setJudgeId(judgeId);
-        setCourtroomId(courtroomId);
-        setDate(date);
-        setStartSlot(startSlot);
-        setDurationSlots(durationSlots);
+        this.judgeId = requireNonBlankUpper(judgeId, "Judge ID");
+        this.courtroomId = requireNonBlankUpper(courtroomId, "Courtroom ID");
+        if (date == null || date.trim().isEmpty()) {
+            throw new IllegalArgumentException("Date cannot be null or empty.");
+        }
+        if (startSlot <= 0 || durationSlots <= 0) {
+            throw new IllegalArgumentException("Slots must be positive integers.");
+        }
+        this.date = date.trim();
+        this.startSlot = startSlot;
+        this.durationSlots = durationSlots;
     }
 
     private static String requireNonBlankUpper(String value, String fieldName) {

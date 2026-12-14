@@ -326,6 +326,28 @@ public class SimulatorTest {
             nullSearchHandled = true;
         }
         assert nullSearchHandled : "Null caseId search should throw EntityNotFoundException";
+
+        int datesBeforeFailedResched = cm.getCourtDates().size();
+        try {
+            cm.rescheduleCase("C103", "2026-12-21", 1, "J02", "CR01");
+            throw new RuntimeException("Expected security conflict on reschedule");
+        } catch (SchedulingConflictException expected) {
+            assert cm.getCourtDates().size() == datesBeforeFailedResched
+                    : "Failed reschedule should roll back newly added court date";
+        } catch (juribox.exception.CourtSchedulingException.EntityNotFoundException e) {
+            throw new RuntimeException(e);
+        }
+
+        boolean closedReschedBlocked = false;
+        try {
+            cm.completeCase("C105");
+            cm.rescheduleCase("C105", day1, 5, null, null);
+        } catch (SchedulingConflictException expected) {
+            closedReschedBlocked = true;
+        } catch (juribox.exception.CourtSchedulingException.EntityNotFoundException e) {
+            throw new RuntimeException(e);
+        }
+        assert closedReschedBlocked : "Completed case should not be reschedulable";
         System.out.println("-> PASSED: Non-throwing conflict check, immutability, and invariant guards verified.\n");
 
         // Clean up test directory files
