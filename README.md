@@ -59,7 +59,7 @@ JuriBox/
 
 ## Key Features (14-Option Console Menu)
 
-1. **Case, Judge & Courtroom CRUD:** Register, update, complete, cancel, or delete cases, plus edit or remove unassigned judges and courtrooms.
+1. **Case & Resource Registration:** Register, update, complete, cancel, or delete cases, and register/view judges and courtrooms.
 2. **Automated Strategy Scheduling:** Schedule pending cases via `UrgencyFirstStrategy` or `ShortestDurationStrategy` across dynamically generated non-Sunday court dates.
 3. **Rescheduling & Conflict Detection:** Reassign hearing dates, slots, judges, or courtrooms while enforcing specialization, high-security, daily capacity, and double-booking rules.
 4. **2D Timetable Grid & Utilization Analytics:** Render per-courtroom slot matrices and judge/room utilization metrics.

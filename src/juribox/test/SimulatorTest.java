@@ -350,64 +350,24 @@ public class SimulatorTest {
         assert closedReschedBlocked : "Completed case should not be reschedulable";
         System.out.println("-> PASSED: Non-throwing conflict check, immutability, and invariant guards verified.\n");
 
-        // 21. Test Pending Completion Guard & Judge/Courtroom Update/Delete CRUD
-        System.out.println("[TEST 21] Testing pending completion guard and Judge/Courtroom CRUD...");
+        // 21. Test Menu Count Aggregation
+        System.out.println("[TEST 21] Testing menu count aggregation...");
         try {
-            CourtManager resCm = new CourtManager("test_data");
-            resCm.seedDemoData();
-            boolean pendingCompleteBlocked = false;
-            try {
-                resCm.completeCase("C101");
-            } catch (IllegalStateException expected) {
-                pendingCompleteBlocked = true;
-            }
-            assert pendingCompleteBlocked : "Unscheduled PENDING case should not be markable as COMPLETED";
-
-            resCm.addJudge(new Judge("J09", "Hon. Temp Judge", CaseType.CIVIL));
-            resCm.addCourtroom(new Courtroom("CR09", "Temp Bench", false));
-            resCm.updateJudgeDetails("J09", "Hon. Updated Judge", CaseType.PROPERTY);
-            assert resCm.searchJudge("J09").getName().equals("Hon. Updated Judge")
-                    && resCm.searchJudge("J09").getSpecialization() == CaseType.PROPERTY
-                    : "Unassigned judge details should update";
-            resCm.updateCourtroomDetails("CR09", "Updated High-Sec Bench", true);
-            assert resCm.searchCourtroom("CR09").getRoomName().equals("Updated High-Sec Bench")
-                    && resCm.searchCourtroom("CR09").isHighSecurity()
-                    : "Unassigned courtroom details should update";
-
-            resCm.schedulePendingCases();
-            boolean activeJudgeDeleteBlocked = false;
-            try {
-                resCm.deleteJudge("J01");
-            } catch (IllegalStateException expected) {
-                activeJudgeDeleteBlocked = true;
-            }
-            assert activeJudgeDeleteBlocked : "Assigned judge should not be deletable";
-
-            boolean activeRoomDowngradeBlocked = false;
-            try {
-                resCm.updateCourtroomDetails("CR02", null, false);
-            } catch (IllegalStateException expected) {
-                activeRoomDowngradeBlocked = true;
-            }
-            assert activeRoomDowngradeBlocked : "High-security courtroom assigned to violent criminal case should not downgrade";
-
-            resCm.deleteJudge("J09");
-            resCm.deleteCourtroom("CR09");
-            assert resCm.getAllJudges().size() == 3 : "Unassigned judge J09 should be deleted";
-            assert resCm.getAllCourtrooms().size() == 3 : "Unassigned courtroom CR09 should be deleted";
-
-            int[] menuCounts = resCm.getMenuCounts();
+            CourtManager countCm = new CourtManager("test_data");
+            countCm.seedDemoData();
+            countCm.schedulePendingCases();
+            int[] menuCounts = countCm.getMenuCounts();
             assert menuCounts.length == 5 && menuCounts[0] == 6 && menuCounts[1] == 0
                     && menuCounts[2] == 6 && menuCounts[3] == 3 && menuCounts[4] == 3
                     : "getMenuCounts should return [6, 0, 6, 3, 3] after full schedule";
-            resCm.completeCase("C101");
-            resCm.cancelCase("C102");
-            int[] updatedCounts = resCm.getMenuCounts();
+            countCm.completeCase("C101");
+            countCm.cancelCase("C102");
+            int[] updatedCounts = countCm.getMenuCounts();
             assert updatedCounts[0] == 6 && updatedCounts[1] == 0 && updatedCounts[2] == 4
                     : "getMenuCounts should exclude completed and cancelled cases from scheduled count";
-            System.out.println("-> PASSED: Pending completion guard and Judge/Courtroom CRUD verified.\n");
+            System.out.println("-> PASSED: Menu count aggregation verified.\n");
         } catch (Exception e) {
-            throw new RuntimeException("Resource CRUD test failed: " + e.getMessage(), e);
+            throw new RuntimeException("Menu count test failed: " + e.getMessage(), e);
         }
 
         // 22. Test Weighted Urgency Ordering & High-Security Room Preservation

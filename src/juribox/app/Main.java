@@ -281,7 +281,7 @@ public class Main {
         System.out.println(G + "[OK] Courtroom " + id + " registered." + R);
     }
 
-    private static void handleViewResources() throws EntityNotFoundException {
+    private static void handleViewResources() {
         System.out.println("\n" + B + BC + ">> JUDGES" + R);
         String jLine = C + "+--------+--------------------------+----------------+--------------+" + R;
         System.out.println(jLine + "\n" + String.format(C + "| " + B + W + "%-6s " + C + "| " + B + W + "%-24s " + C + "| " + B + W + "%-14s " + C + "| " + B + W + "%-12s " + C + "|" + R, "ID", "Name", "Specialization", "Active Cases") + "\n" + jLine);
@@ -297,48 +297,6 @@ public class Main {
                     cr.getCourtroomId(), truncateText(cr.getRoomName(), 28), cr.isHighSecurity() ? "High Security" : "Standard", cr.getAssignedScheduleIds().size());
         }
         System.out.println(rLine);
-
-        System.out.print(D + "  Manage resources? (1. Edit Judge | 2. Delete Judge | 3. Edit Room | 4. Delete Room | ENTER to return): " + R);
-        String actionInput = scanner.nextLine().trim();
-        if (actionInput.isEmpty()) return;
-        switch (parseIntInput(actionInput, "Resource action")) {
-            case 1:
-                System.out.print(BC + "> Enter Judge ID to edit: " + R);
-                String editJId = requireNonEmptyInput(scanner.nextLine(), "Judge ID").toUpperCase();
-                System.out.print(BC + "> New Name (blank to keep current): " + R);
-                String newJName = scanner.nextLine().trim();
-                System.out.print(BC + "> New Specialization (1. Civil, 2. Criminal, 3. Property, blank to keep): " + R);
-                String specIn = scanner.nextLine().trim();
-                CaseType newSpec = specIn.isEmpty() ? null : parseCaseTypeChoice(specIn);
-                courtManager.updateJudgeDetails(editJId, newJName, newSpec);
-                System.out.println(G + "[OK] Updated Judge " + editJId + "." + R);
-                break;
-            case 2:
-                System.out.print(BC + "> Enter Judge ID to delete: " + R);
-                String delJId = requireNonEmptyInput(scanner.nextLine(), "Judge ID").toUpperCase();
-                courtManager.deleteJudge(delJId);
-                System.out.println(RD + "[OK] Deleted Judge " + delJId + "." + R);
-                break;
-            case 3:
-                System.out.print(BC + "> Enter Courtroom ID to edit: " + R);
-                String editRId = requireNonEmptyInput(scanner.nextLine(), "Courtroom ID").toUpperCase();
-                System.out.print(BC + "> New Room Name (blank to keep current): " + R);
-                String newRName = scanner.nextLine().trim();
-                System.out.print(BC + "> High-Security courtroom? (Y/N, blank to keep): " + R);
-                String secIn = scanner.nextLine().trim();
-                Boolean newSec = secIn.isEmpty() ? null : Boolean.valueOf("Y".equalsIgnoreCase(secIn));
-                courtManager.updateCourtroomDetails(editRId, newRName, newSec);
-                System.out.println(G + "[OK] Updated Courtroom " + editRId + "." + R);
-                break;
-            case 4:
-                System.out.print(BC + "> Enter Courtroom ID to delete: " + R);
-                String delRId = requireNonEmptyInput(scanner.nextLine(), "Courtroom ID").toUpperCase();
-                courtManager.deleteCourtroom(delRId);
-                System.out.println(RD + "[OK] Deleted Courtroom " + delRId + "." + R);
-                break;
-            default:
-                throw new IllegalArgumentException("Choose an action between 1 and 4.");
-        }
     }
 
     private static void handleAutoSchedule() {
