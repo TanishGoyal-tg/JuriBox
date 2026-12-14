@@ -311,7 +311,13 @@ public class CourtManager {
         if (caseId == null || caseId.trim().isEmpty()) {
             return null;
         }
-        return scheduleByCaseMap.get(caseId.trim().toUpperCase());
+        String normalized = caseId.trim().toUpperCase();
+        for (Schedule s : schedules) {
+            if (s.getCaseId().equalsIgnoreCase(normalized)) {
+                return s;
+            }
+        }
+        return null;
     }
 
     // --- Scheduling Operations ---
@@ -342,13 +348,7 @@ public class CourtManager {
             throw new SchedulingConflictException(
                     "Cannot reschedule closed case " + c.getCaseId() + " (status: " + c.getStatus() + ").");
         }
-        Schedule oldSchedule = null;
-        for (Schedule s : schedules) {
-            if (s.getCaseId().equalsIgnoreCase(c.getCaseId())) {
-                oldSchedule = s;
-                break;
-            }
-        }
+        Schedule oldSchedule = getScheduleForCase(c.getCaseId());
 
         if (oldSchedule == null) {
             throw new EntityNotFoundException("Cannot reschedule: No existing schedule found for Case " + caseId);
