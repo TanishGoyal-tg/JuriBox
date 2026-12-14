@@ -60,13 +60,19 @@ public class Scheduler {
             judgesBySpec.computeIfAbsent(j.getSpecialization(), k -> new ArrayList<>()).add(j);
         }
 
-        List<Courtroom> allRooms = new ArrayList<>(courtroomMap.values());
+        List<Courtroom> standardRooms = new ArrayList<>();
         List<Courtroom> highSecurityRooms = new ArrayList<>();
-        for (Courtroom cr : allRooms) {
+        for (Courtroom cr : courtroomMap.values()) {
             if (cr.isHighSecurity()) {
                 highSecurityRooms.add(cr);
+            } else {
+                standardRooms.add(cr);
             }
         }
+        // Standard cases prefer standard rooms first to preserve high-security rooms for high-risk cases
+        List<Courtroom> standardFirstRooms = new ArrayList<>(standardRooms.size() + highSecurityRooms.size());
+        standardFirstRooms.addAll(standardRooms);
+        standardFirstRooms.addAll(highSecurityRooms);
 
         Map<String, List<Schedule>> schedulesByDate = new HashMap<>();
         for (Schedule existing : existingSchedules) {
@@ -78,7 +84,7 @@ public class Scheduler {
             Case caseObj = pendingQueue.poll();
             List<Judge> eligibleJudges = judgesBySpec.getOrDefault(
                     caseObj.getRequiredSpecialization(), Collections.emptyList());
-            List<Courtroom> eligibleRooms = caseObj.requiresHighSecurity() ? highSecurityRooms : allRooms;
+            List<Courtroom> eligibleRooms = caseObj.requiresHighSecurity() ? highSecurityRooms : standardFirstRooms;
 
             if (eligibleJudges.isEmpty() || eligibleRooms.isEmpty()) {
                 continue;

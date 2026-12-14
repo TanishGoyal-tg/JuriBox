@@ -410,6 +410,37 @@ public class SimulatorTest {
             throw new RuntimeException("Resource CRUD test failed: " + e.getMessage(), e);
         }
 
+        // 22. Test Weighted Urgency Ordering & High-Security Room Preservation
+        System.out.println("[TEST 22] Testing weighted urgency ordering and high-security room preservation...");
+        try {
+            Case mediumCustodyViolent = new CriminalCase("C901", "Custody Violent Trial", Priority.MEDIUM, 1, true, true);
+            Case highRoutineCivil = new CivilCase("C902", "Routine High Civil Claim", Priority.HIGH, 1, 5_000, false);
+            assert mediumCustodyViolent.calculateUrgencyScore() > highRoutineCivil.calculateUrgencyScore()
+                    : "Custodial violent criminal case (3.2) should exceed routine high civil case (3.0)";
+            assert mediumCustodyViolent.compareTo(highRoutineCivil) < 0
+                    : "Higher polymorphic urgency score should sort ahead in UrgencyFirstStrategy";
+
+            CourtManager weightCm = new CourtManager("test_data");
+            weightCm.addJudge(new Judge("J91", "Hon. Civil Judge", CaseType.CIVIL));
+            weightCm.addJudge(new Judge("J92", "Hon. Crim Judge", CaseType.CRIMINAL));
+            weightCm.addCourtroom(new Courtroom("CR00", "Early High-Security Room", true));
+            weightCm.addCourtroom(new Courtroom("CR99", "Standard Bench", false));
+            weightCm.addCase(highRoutineCivil);
+            weightCm.addCase(mediumCustodyViolent);
+
+            List<Schedule> weightedSchedules = weightCm.schedulePendingCases();
+            assert weightedSchedules.size() == 2 : "Both cases should be scheduled";
+            assert weightedSchedules.get(0).getCaseId().equals("C901")
+                    : "Higher urgency score C901 should be scheduled before C902";
+            assert weightCm.getScheduleForCase("C902").getCourtroomId().equals("CR99")
+                    : "Standard case C902 should prefer standard room CR99 over high-security CR00";
+            assert weightCm.getScheduleForCase("C901").getCourtroomId().equals("CR00")
+                    : "High-security case C901 should receive CR00";
+            System.out.println("-> PASSED: Weighted urgency ordering and high-security room preservation verified.\n");
+        } catch (Exception e) {
+            throw new RuntimeException("Scheduling weight test failed: " + e.getMessage(), e);
+        }
+
         // Clean up test directory files
         File[] testFiles = testDir.listFiles();
         if (testFiles != null) {
