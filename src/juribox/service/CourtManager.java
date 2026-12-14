@@ -29,7 +29,6 @@ public class CourtManager {
     private final Map<String, Judge> judgeMap;
     private final Map<String, Courtroom> courtroomMap;
     private final List<Schedule> schedules;
-    private final Map<String, Schedule> scheduleByCaseMap;
     private final List<String> courtDates;
     private final Deque<String> recentActivityLog;
     private final Map<String, String> lastActionByEntity;
@@ -48,7 +47,6 @@ public class CourtManager {
         this.judgeMap = new LinkedHashMap<>();
         this.courtroomMap = new LinkedHashMap<>();
         this.schedules = new ArrayList<>();
-        this.scheduleByCaseMap = new HashMap<>();
         this.courtDates = new ArrayList<>();
         this.recentActivityLog = new ArrayDeque<>();
         this.lastActionByEntity = new LinkedHashMap<>();
@@ -123,7 +121,6 @@ public class CourtManager {
         judgeMap.clear();
         courtroomMap.clear();
         schedules.clear();
-        scheduleByCaseMap.clear();
     }
 
     public String getDefaultCourtDate() {
@@ -217,7 +214,6 @@ public class CourtManager {
                 removed++;
             }
         }
-        scheduleByCaseMap.remove(normalizedCaseId);
         if (removed > 0 && autoSyncDb) {
             try {
                 databaseManager.deleteSchedulesByCaseId(normalizedCaseId);
@@ -321,7 +317,6 @@ public class CourtManager {
         List<Schedule> newlyScheduled = scheduler.schedulePendingCases(
                 cases, judgeMap, courtroomMap, schedules, courtDates, MAX_DAILY_SLOTS, strategy);
         for (Schedule s : newlyScheduled) {
-            scheduleByCaseMap.put(s.getCaseId(), s);
             Case c = caseMap.get(s.getCaseId());
             if (c != null) {
                 trySyncCase(c);
@@ -340,7 +335,13 @@ public class CourtManager {
             throw new SchedulingConflictException(
                     "Cannot reschedule closed case " + c.getCaseId() + " (status: " + c.getStatus() + ").");
         }
-        Schedule oldSchedule = scheduleByCaseMap.get(c.getCaseId());
+        Schedule oldSchedule = null;
+        for (Schedule s : schedules) {
+            if (s.getCaseId().equalsIgnoreCase(c.getCaseId())) {
+                oldSchedule = s;
+                break;
+            }
+        }
 
         if (oldSchedule == null) {
             throw new EntityNotFoundException("Cannot reschedule: No existing schedule found for Case " + caseId);
@@ -996,7 +997,6 @@ public class CourtManager {
 
     private void registerLoadedSchedule(Schedule s) {
         schedules.add(s);
-        scheduleByCaseMap.put(s.getCaseId(), s);
         if (!courtDates.contains(s.getDate())) {
             courtDates.add(s.getDate());
             Collections.sort(courtDates);

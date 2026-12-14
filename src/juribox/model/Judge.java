@@ -16,8 +16,8 @@ public class Judge {
     private Map<String, Set<Integer>> availableSlots;
     // Map: Date -> Set of booked time slots
     private Map<String, Set<Integer>> bookedSlots;
-    // Set of schedule IDs currently assigned to this judge (insertion-ordered, O(1) add/remove)
-    private Set<String> assignedScheduleIds;
+    // List of schedule IDs currently assigned to this judge
+    private List<String> assignedScheduleIds;
 
     public Judge(String judgeId, String name, CaseType specialization) {
         if (judgeId == null || judgeId.trim().isEmpty()) {
@@ -31,7 +31,7 @@ public class Judge {
         this.specialization = Objects.requireNonNull(specialization, "Specialization cannot be null.");
         this.availableSlots = new HashMap<>();
         this.bookedSlots = new HashMap<>();
-        this.assignedScheduleIds = new LinkedHashSet<>();
+        this.assignedScheduleIds = new ArrayList<>();
     }
 
     public String getJudgeId() {
@@ -57,7 +57,7 @@ public class Judge {
     }
 
     public List<String> getAssignedScheduleIds() {
-        return Collections.unmodifiableList(new ArrayList<>(assignedScheduleIds));
+        return Collections.unmodifiableList(assignedScheduleIds);
     }
 
     /**
@@ -131,8 +131,8 @@ public class Judge {
         for (int s = startSlot; s < startSlot + duration; s++) {
             booked.add(s);
         }
-        if (scheduleId != null && !scheduleId.trim().isEmpty()) {
-            assignedScheduleIds.add(scheduleId.trim().toUpperCase());
+        if (scheduleId != null && !scheduleId.trim().isEmpty() && !assignedScheduleIds.contains(scheduleId)) {
+            assignedScheduleIds.add(scheduleId);
         }
     }
 
@@ -150,7 +150,7 @@ public class Judge {
             }
         }
         if (scheduleId != null) {
-            assignedScheduleIds.remove(scheduleId.trim().toUpperCase());
+            assignedScheduleIds.remove(scheduleId);
         }
     }
 
@@ -171,19 +171,11 @@ public class Judge {
     }
 
     public Map<String, Set<Integer>> getAllAvailableSlots() {
-        return unmodifiableSlotMap(availableSlots);
+        return Collections.unmodifiableMap(availableSlots);
     }
 
     public Map<String, Set<Integer>> getAllBookedSlots() {
-        return unmodifiableSlotMap(bookedSlots);
-    }
-
-    private static Map<String, Set<Integer>> unmodifiableSlotMap(Map<String, Set<Integer>> source) {
-        Map<String, Set<Integer>> copy = new LinkedHashMap<>();
-        for (Map.Entry<String, Set<Integer>> entry : source.entrySet()) {
-            copy.put(entry.getKey(), Collections.unmodifiableSet(entry.getValue()));
-        }
-        return Collections.unmodifiableMap(copy);
+        return Collections.unmodifiableMap(bookedSlots);
     }
 
     @Override
