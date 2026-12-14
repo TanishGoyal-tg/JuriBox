@@ -1259,4 +1259,25 @@ public class CourtManager {
         }
         return databaseManager.getMenuCounts();
     }
+
+    /**
+     * Returns [totalCases, pendingCases, scheduledCases, totalJudges, totalCourtrooms]
+     * from MySQL when reachable, or from in-memory state in a single pass without copying lists.
+     */
+    public int[] getMenuCounts() {
+        int[] dbCounts = getDatabaseMenuCounts();
+        if (dbCounts != null) {
+            return dbCounts;
+        }
+        int pending = 0;
+        int scheduled = 0;
+        for (Case c : cases) {
+            if (c.getStatus() == CaseStatus.PENDING) {
+                pending++;
+            } else if (c.isScheduled()) {
+                scheduled++;
+            }
+        }
+        return new int[]{cases.size(), pending, scheduled, judgeMap.size(), courtroomMap.size()};
+    }
 }
